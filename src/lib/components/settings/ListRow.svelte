@@ -2,8 +2,10 @@
   import type { TList, TListState } from "@/lib/todos/lists";
 
   import ArchiveIcon from "@lucide/svelte/icons/archive";
+  import ArchiveRestoreIcon from "@lucide/svelte/icons/archive-restore";
   import ArrowDownIcon from "@lucide/svelte/icons/arrow-down";
   import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
+  import EyeIcon from "@lucide/svelte/icons/eye";
   import EyeOffIcon from "@lucide/svelte/icons/eye-off";
   import TrashIcon from "@lucide/svelte/icons/trash";
   import { tick } from "svelte";
@@ -112,8 +114,10 @@
   }
 
   const edge = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
-  // Pressed in, a toggle shows the list is put away that way.
-  const toggle = "aria-pressed:bg-highlight aria-pressed:text-foreground";
+  // With its tab, or put away: hidden, or archived (which leaves it without a tab too).
+  const onShow = $derived(list.state === undefined);
+  const archived = $derived(list.state === "archived");
+  const putAway = "bg-highlight text-foreground";
   const inputClass = "h-8 rounded-md border-2 border-border bg-sheet px-2 text-sm font-bold outline-none focus-visible:focus-ring";
 </script>
 
@@ -143,12 +147,14 @@
   <Button bind:ref={downButton} variant="ghost" size="icon-xs" aria-disabled={last} class={edge} tooltip={i18n.t("settings.lists.moveDown", [list.name])} onclick={() => void move(1, downButton)}>
     <ArrowDownIcon />
   </Button>
-  <!-- Without a tab (its to-dos still in All and Today), or put away to-dos and all; pressed again, it's back. -->
-  <Button variant="ghost" size="icon-xs" class={toggle} aria-pressed={list.state === "hidden"} tooltip={i18n.t("settings.lists.hide", [list.name])} onclick={() => onstate(list.state === "hidden" ? null : "hidden")}>
-    <EyeOffIcon />
+  <!-- Each shows where the list stands: an open eye while it has its tab, crossed out without one; an
+       archive box, or a way back out of it while archived (highlighted, as put away). Its tooltip
+       says what a click does. -->
+  <Button variant="ghost" size="icon-xs" class={onShow ? "" : putAway} tooltip={i18n.t(onShow ? "settings.lists.hide" : "settings.lists.show", [list.name])} onclick={() => onstate(onShow ? "hidden" : null)}>
+    {#if onShow}<EyeIcon />{:else}<EyeOffIcon />{/if}
   </Button>
-  <Button variant="ghost" size="icon-xs" class={toggle} aria-pressed={list.state === "archived"} tooltip={i18n.t("settings.lists.archive", [list.name])} onclick={() => onstate(list.state === "archived" ? null : "archived")}>
-    <ArchiveIcon />
+  <Button variant="ghost" size="icon-xs" class={archived ? putAway : ""} tooltip={i18n.t(archived ? "settings.lists.unarchive" : "settings.lists.archive", [list.name])} onclick={() => onstate(archived ? null : "archived")}>
+    {#if archived}<ArchiveRestoreIcon />{:else}<ArchiveIcon />{/if}
   </Button>
   <Button
     variant="destructive"

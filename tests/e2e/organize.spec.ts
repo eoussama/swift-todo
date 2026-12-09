@@ -539,10 +539,14 @@ test.describe("lists put away", () => {
 
     const settings = popup.getByRole("dialog", { name: "Settings" });
 
-    await expect(settings.getByRole("button", { name: "Hide Work" })).toHaveAttribute("aria-pressed", "true");
-    await expect(settings.getByRole("button", { name: "Archive Home" })).toHaveAttribute("aria-pressed", "true");
-    await settings.getByRole("button", { name: "Hide Work" }).click();
-    await settings.getByRole("button", { name: "Archive Home" }).click();
+    // A crossed eye without a tab (archived too), and a way back out of the archive, each saying what it does.
+    await expect(settings.getByRole("button", { name: "Show Work" }).locator("svg")).toHaveClass(/lucide-eye-off/);
+    await expect(settings.getByRole("button", { name: "Show Home" })).toBeVisible();
+    await expect(settings.getByRole("button", { name: "Archive Work" }).locator("svg")).toHaveClass(/lucide-archive(?!-)/);
+    await expect(settings.getByRole("button", { name: "Unarchive Home" }).locator("svg")).toHaveClass(/lucide-archive-restore/);
+    await settings.getByRole("button", { name: "Show Work" }).click();
+    await settings.getByRole("button", { name: "Unarchive Home" }).click();
+    await expect(settings.getByRole("button", { name: "Hide Work" }).locator("svg")).toHaveClass(/lucide-eye(?!-)/);
     await popup.keyboard.press("Escape");
     await expect(popup.getByRole("tab", { name: /Work|Home/ })).toHaveCount(2);
     await expect.poll(async () => listedTexts(popup)).toEqual(["Mow the lawn", "Send the report"]);

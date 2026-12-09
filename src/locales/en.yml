@@ -309,7 +309,9 @@ settings:
     deleteAgain: Press again to delete the list.
     deleteHint: Deleting a list moves its to-dos to the Inbox.
     hide: Hide $1
+    show: Show $1
     archive: Archive $1
+    unarchive: Unarchive $1
     stateHint: A hidden list has no tab, but its to-dos still show in All and Today. An archived one is put away, to-dos and all, until it's brought back.
     add: Add a list
   reminders:
