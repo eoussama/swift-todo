@@ -186,6 +186,53 @@ test.describe("row menus", () => {
 });
 
 test.describe("menus from the pointer", () => {
+  test("open another row's or tab's menu on a right-click with one open, never the browser's", async ({ popup }) => {
+    await addTodos(popup, "Alpha", "Beta");
+
+    const menu = popup.locator("[data-slot=dropdown-menu-content][data-state=open]");
+    // The page's right-clicks, and whether something kept the browser's menu away.
+    const prevented = async (): Promise<Array<boolean>> => popup.evaluate(() => (window as unknown as { seen: Array<boolean> }).seen);
+
+    await popup.evaluate(() => {
+      const seen: Array<boolean> = [];
+
+      (window as unknown as { seen: Array<boolean> }).seen = seen;
+      window.addEventListener("contextmenu", event => setTimeout(() => event.isTrusted && seen.push(event.defaultPrevented)), true);
+    });
+
+    await popup.getByText("Alpha").click({ button: "right" });
+    await expect(row(popup, "Alpha").getByRole("button", { name: "More actions" })).toHaveAttribute("aria-expanded", "true");
+
+    // The page takes no pointer events while a menu is open, so the click goes by its place.
+    const beta = (await popup.getByText("Beta").boundingBox())!;
+
+    await popup.mouse.click(beta.x + beta.width / 2, beta.y + beta.height / 2, { button: "right" });
+    await expect(row(popup, "Beta").getByRole("button", { name: "More actions" })).toHaveAttribute("aria-expanded", "true");
+    await expect(row(popup, "Alpha").getByRole("button", { name: "More actions" })).toHaveAttribute("aria-expanded", "false");
+    await expect(menu).toHaveCount(1);
+    expect(Math.abs((await menu.boundingBox())!.y - (beta.y + beta.height / 2))).toBeLessThan(40);
+
+    // On to a tab's menu.
+    const inbox = (await popup.getByRole("tab", { name: "Inbox" }).boundingBox())!;
+
+    await popup.mouse.click(inbox.x + inbox.width / 2, inbox.y + inbox.height / 2, { button: "right" });
+    await expect(popup.getByRole("menuitem", { name: "Erase all to-dos" })).toBeVisible();
+    await expect(popup.getByRole("menu")).toHaveCount(1);
+    expect(await prevented()).toEqual([true, true, true]);
+  });
+
+  test("leave a right-click inside a submenu to it, the menus staying open", async ({ popup }) => {
+    await addTodos(popup, "Alpha");
+    await popup.getByText("Alpha").click({ button: "right" });
+    await popup.getByRole("menuitem", { name: "Move to list" }).hover();
+
+    const inbox = popup.getByRole("menuitemradio", { name: "Inbox" });
+
+    await expect(inbox).toBeVisible();
+    await inbox.click({ button: "right" });
+    await expect(popup.getByRole("menu")).toHaveCount(2);
+  });
+
   test("open a row's menu on right-click, close Move to list once left, and red erasing on tabs", async ({ popup }) => {
     await addTodos(popup, "Alpha", "Beta");
 

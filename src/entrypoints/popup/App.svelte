@@ -31,6 +31,7 @@
   import { focusQueue } from "@/lib/focus";
   import { FocusTimer } from "@/lib/focus-timer.svelte";
   import { hints } from "@/lib/hints.svelte";
+  import { reopenMenus } from "@/lib/menus";
   import { errorMessage, truncate } from "@/lib/messages";
   import { watchPeek } from "@/lib/peek";
   import { Clock } from "@/lib/time/clock.svelte";
@@ -162,6 +163,8 @@
     const stops: Array<() => void> = [
       clock.start(),
       watchPeek(window, document.documentElement, () => store.prefs.peek),
+      // A right-click with a menu open opens the one under the pointer, not the browser's.
+      reopenMenus(window),
       () => clearInterval(stamping),
       () => window.removeEventListener("pagehide", stamp),
     ];
