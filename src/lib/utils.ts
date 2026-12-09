@@ -47,3 +47,12 @@ export function mergeProps(trigger: Record<string, unknown>, own: Record<string,
 
   return merged;
 }
+
+/**
+ * Tells whether the user asked for less motion, so things move without sliding.
+ *
+ * @returns Whether reduced motion is on.
+ */
+export function prefersReducedMotion(): boolean {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches;
+}

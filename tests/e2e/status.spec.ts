@@ -115,7 +115,7 @@ test.describe("statuses", () => {
     await popup.mouse.move(x, doing.y + doing.height / 2 - 12, { steps: 4 });
     await expect(popup.locator("[data-section=doing]")).toHaveCSS("transform", /matrix/);
     await expect(header(popup, /^To do/)).toHaveAttribute("aria-expanded", "false");
-    await expect(popup.locator("[data-todo-row]")).toHaveCount(0);
+    await expect(popup.locator("[data-todo-row]:visible")).toHaveCount(0);
 
     const todo = (await header(popup, /^To do/).boundingBox())!;
 
@@ -140,6 +140,20 @@ test.describe("statuses", () => {
     await expect.poll(titles).toEqual(["In progress", "To do", "Done"]);
     await expect(header(popup, /^To do/)).toHaveAttribute("aria-expanded", "true");
     await expect(header(popup, /^Done/)).toHaveAttribute("aria-expanded", "false");
+
+    // Put back with Escape and let go over its own title: that's no click that folds it.
+    const todoTitle = (await header(popup, /^To do/).boundingBox())!;
+
+    await popup.mouse.move(todoTitle.x + 80, todoTitle.y + 22);
+    await popup.mouse.down();
+    await popup.mouse.move(todoTitle.x + 80, todoTitle.y + 34, { steps: 4 });
+    await expect(header(popup, /^To do/)).toHaveAttribute("aria-expanded", "false");
+    await popup.keyboard.press("Escape");
+    await expect(header(popup, /^To do/)).toHaveAttribute("aria-expanded", "true");
+    await popup.mouse.move(todoTitle.x + 80, todoTitle.y + 22, { steps: 2 });
+    await popup.mouse.up();
+    await expect(header(popup, /^To do/)).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(titles).toEqual(["In progress", "To do", "Done"]);
 
     // With the keyboard, and said.
     await header(popup, /^Done/).focus();

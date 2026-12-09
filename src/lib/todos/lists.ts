@@ -232,7 +232,7 @@ export function reorderShown(lists: ReadonlyArray<TList>, order: ReadonlyArray<s
  * @param index Where it goes, among the others; kept within the ends.
  * @returns The new order; the same one when `id` isn't in it.
  */
-export function moveInOrder(order: ReadonlyArray<string>, id: string, index: number): Array<string> {
+export function moveInOrder<T extends string>(order: ReadonlyArray<T>, id: T, index: number): Array<T> {
   if (!order.includes(id)) {
     return [...order];
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { cn, mergeProps } from "~/lib/utils";
+import { cn, mergeProps, prefersReducedMotion } from "~/lib/utils";
 
 
 
@@ -40,5 +40,17 @@ describe("mergeProps", () => {
     expect(mergeProps({ onclick: "x" }, { onclick: own }).onclick).toBe(own);
     expect(mergeProps({ render: trigger }, { render: own }).render).toBe(own);
     expect(mergeProps({ onfocus: trigger }, {}).onfocus).toBe(trigger);
+  });
+});
+
+describe("prefersReducedMotion", () => {
+  it("follows the reduced-motion setting", () => {
+    const query = vi.fn((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)" }));
+
+    vi.stubGlobal("matchMedia", query);
+    expect(prefersReducedMotion()).toBe(true);
+    query.mockReturnValue({ matches: false });
+    expect(prefersReducedMotion()).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

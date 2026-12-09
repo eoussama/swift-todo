@@ -13,7 +13,7 @@ export const FOLD_KEYS = Object.freeze({
 export type TFoldSection = keyof typeof FOLD_KEYS;
 
 /** How each section starts: open, but for the trash. */
-export const FOLD_DEFAULTS: Readonly<Record<TFoldSection, boolean>> = Object.freeze({ todo: false, doing: false, done: false, trash: true });
+const FOLD_DEFAULTS: Readonly<Record<TFoldSection, boolean>> = Object.freeze({ todo: false, doing: false, done: false, trash: true });
 
 /** The settings sections folded on this device, by ID. */
 export const SETTINGS_FOLDED_KEY = "swift-todo:settings-folded";

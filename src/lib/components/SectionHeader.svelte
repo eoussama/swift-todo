@@ -11,7 +11,8 @@
     expanded: boolean;
     /** ID of the list this header shows and hides. */
     controls: string;
-    ontoggle: () => void;
+    /** Folds or opens it; the click tells a keyboard press (no pointer, `detail` 0) from a pointer's. */
+    ontoggle: (event: MouseEvent) => void;
     /** Optional icon shown before the title. */
     icon?: Component<{ class?: string }>;
     /** Buttons on the right, like "Erase all". */
@@ -30,7 +31,7 @@
 </script>
 
 <!-- A section title on a ruled line: the arrow sits in the margin, in line with the checkboxes. -->
-<div class={["margin-line flex min-h-11 shrink-0 items-center border-b border-rule bg-sheet pr-2", dragging && "relative z-20 cursor-grabbing shadow-sticker"]}>
+<div class={["margin-line flex min-h-11 shrink-0 items-center border-b border-rule bg-sheet pr-2", dragging && "cursor-grabbing shadow-sticker"]}>
   <button
     type="button"
     class="group/section flex min-h-11 flex-1 items-center self-stretch text-left outline-none focus-visible:bg-(--row-focus) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border focus-visible:outline-solid"
