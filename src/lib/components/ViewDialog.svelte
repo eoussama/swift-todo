@@ -95,6 +95,9 @@
   }
 
   let editing = $state(false);
+  // Opened straight on the form ("Edit in full"), rather than from reading it: leaving the form
+  // (saved, canceled or Escape) closes the dialog, instead of showing the to-do read.
+  let direct = $state(false);
   let draft = $state("");
   let editor = $state<HTMLTextAreaElement | null>(null);
   // What was just copied, the text or the link, shown with a check for a moment.
@@ -109,6 +112,7 @@
   $effect.pre(() => {
     if (open) {
       editing = false;
+      direct = false;
       copied = null;
       revealed = false;
 
@@ -121,9 +125,11 @@
         untrack(() => void edit());
       }
       else if (asked !== null) {
+        direct = true;
         untrack(() => void edit(asked));
       }
       else if (saved !== null && flagOf(saved, "editing", false)) {
+        direct = flagOf(saved, "direct", false);
         untrack(() => void edit(saved));
       }
     }
@@ -218,7 +224,7 @@
     // A new to-do's form isn't kept: its text stays in the input.
     id: () => (creating ? null : todo?.id ?? null),
     form: () => (editing
-      ? { editing, text: draft, date: draftDate, time: draftTime, repeat: draftRepeat, list: draftList, today: draftToday, link: draftLink, hidden: draftHidden, pinned: draftPinned, status: draftStatus, tried }
+      ? { editing, direct, text: draft, date: draftDate, time: draftTime, repeat: draftRepeat, list: draftList, today: draftToday, link: draftLink, hidden: draftHidden, pinned: draftPinned, status: draftStatus, tried }
       : { editing }),
   });
 
@@ -256,8 +262,9 @@
   let copyButton = $state<HTMLElement | null>(null);
 
   async function leaveEditing(): Promise<void> {
-    // A new to-do's form is all there is: leaving it closes the dialog.
-    if (creating) {
+    // A new to-do's form is all there is, and one opened straight on its form was only that:
+    // leaving it closes the dialog.
+    if (creating || direct) {
       open = false;
 
       return;

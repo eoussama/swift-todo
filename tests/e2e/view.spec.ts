@@ -203,12 +203,26 @@ test.describe("edit in full", () => {
     await editor.fill("Call the bank about the card");
     await view.getByRole("button", { name: "Save" }).click();
     await expect(row(popup, "Call the bank about the card")).toBeVisible();
-    await popup.keyboard.press("Escape");
+    // Opened on its form, it closes with it, rather than leave the to-do read.
     await expect(view).toHaveCount(0);
 
     await row(popup, "Call the bank about the card").focus();
     await popup.keyboard.press("Control+Enter");
     await expect(view.getByLabel("Edit to-do")).toBeFocused();
+    await view.getByRole("button", { name: "Cancel" }).click();
+    await expect(view).toHaveCount(0);
+
+    // And with Escape.
+    await rowAction(row(popup, "Call the bank about the card"), "Edit in full");
+    await expect(view.getByLabel("Edit to-do")).toBeFocused();
+    await popup.keyboard.press("Escape");
+    await expect(view).toHaveCount(0);
+
+    // Opened to read, its Edit still comes back to reading.
+    await rowAction(row(popup, "Call the bank about the card"), "View in full");
+    await view.getByRole("button", { name: "Edit" }).click();
+    await view.getByRole("button", { name: "Cancel" }).click();
+    await expect(view.locator("[data-view-text]")).toHaveText("Call the bank about the card");
   });
 
   test("goes from the row's own editor to the full form, with what was typed", async ({ popup }) => {
@@ -230,7 +244,7 @@ test.describe("edit in full", () => {
     await expect(row(popup, "Book flights")).toBeVisible();
     await view.getByRole("button", { name: "Save" }).click();
     await expect(row(popup, "Book flights to Lisbon")).toBeVisible();
-    await popup.keyboard.press("Escape");
+    await expect(view).toHaveCount(0);
 
     // Ctrl+Enter in the row's editor does the same.
     await row(popup, "Book flights to Lisbon").getByText("Book flights to Lisbon").click();
