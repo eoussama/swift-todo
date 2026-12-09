@@ -396,14 +396,15 @@ describe("backed-up files", () => {
 
     expect(await restoreAttachments(store, preview.attachments, result.ids, new Set(todos.map(todo => todo.id)))).toEqual({ restored: 1, full: 0, failed: 0 });
     // The one file, now on the to-do imported in place of the one in the trash; another to-do's stays where it is.
-    expect(store.items).toMatchObject([{ todo: todos[0]!.id, name: "plans.png" }, { todo: "other1", name: "other.png" }]);
+    // Added at the same moment here, they come in either order.
+    expect(store.items.map(item => [item.name, item.todo]).sort()).toEqual([["other.png", "other1"], ["plans.png", todos[0]!.id]]);
     expect(todos[0]!.id).not.toBe(mine.id);
 
     // Read again, it's still there.
     const again = files(factory);
 
     await again.start();
-    expect(again.items).toMatchObject([{ todo: todos[0]!.id }, { todo: "other1" }]);
+    expect(again.items.map(item => item.todo).sort()).toEqual([todos[0]!.id, "other1"].sort());
 
     // One gone meanwhile is passed over.
     await new AttachmentRepository(() => factory).relink([{ id: "gone12345678", todo: "x" }]);
