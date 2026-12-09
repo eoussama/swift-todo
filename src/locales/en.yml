@@ -47,6 +47,12 @@ lists:
   add: New list
   namePlaceholder: List name
   emptyList: Nothing in this list yet.
+  left:
+    empty: Nothing here yet
+    done: All done
+    open:
+      1: 1 to-do left
+      n: $1 to-dos left
   menu:
     sort: Sort by
     complete: Mark all as done

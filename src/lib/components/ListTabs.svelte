@@ -78,10 +78,16 @@
     ];
   }
 
-  // A tab's tooltip: its name, how it's sorted (if not by hand), and whether it's kept on this device.
-  function tabTitle(tab: TTab, sorted: TSort): string {
+  // A tab's tooltip: its name, how much is left to do there, how it's sorted (if not by hand), and
+  // whether it's kept on this device.
+  function tabTitle(tab: TTab, counted: { total: number; open: number }, sorted: TSort): string {
+    const left = counted.total === 0
+      ? i18n.t("lists.left.empty")
+      : counted.open === 0 ? i18n.t("lists.left.done") : i18n.t("lists.left.open", counted.open);
+
     return [
       tab.label,
+      left,
       ...(sorted === "manual" ? [] : [i18n.t("lists.sort.sorted", [sortLabel(sorted)])]),
       ...(isKept(tab) ? [i18n.t("lists.kept")] : []),
     ].join(" · ");
@@ -557,7 +563,7 @@
               style:transform={dragged === tab.id ? `translateX(${dragOffset}px)` : undefined}
               data-quiet={counted.open === 0 ? "" : undefined}
               data-dragging={dragged === tab.id ? "" : undefined}
-              title={tabTitle(tab, sorted)}
+              title={tabTitle(tab, counted, sorted)}
             >
               <span class="min-w-0 truncate py-px pr-0.5">{tab.label}</span>
               {#if isKept(tab)}

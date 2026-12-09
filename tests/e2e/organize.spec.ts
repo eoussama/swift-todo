@@ -609,3 +609,18 @@ test.describe("moving tabs", () => {
     await expect.poll(async () => names(await openPopup())).toEqual(["All", "Today", "Inbox", "Three", "Two", "One"]);
   });
 });
+
+test.describe("tab tooltips", () => {
+  test("say how much is left to do there", async ({ popup }) => {
+    await addTodos(popup, "One", "Two");
+
+    const inbox = popup.getByRole("tab", { name: "Inbox" });
+
+    await expect(inbox).toHaveAttribute("title", "Inbox · 2 to-dos left");
+    await row(popup, "One").getByRole("checkbox").click();
+    await expect(inbox).toHaveAttribute("title", "Inbox · 1 to-do left");
+    await row(popup, "Two").getByRole("checkbox").click();
+    await expect(inbox).toHaveAttribute("title", "Inbox · All done");
+    await expect(popup.getByRole("tab", { name: "Today" })).toHaveAttribute("title", "Today · Nothing here yet");
+  });
+});
