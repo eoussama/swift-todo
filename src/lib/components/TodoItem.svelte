@@ -538,7 +538,10 @@
     "animate-in fade-in-0 slide-in-from-top-1 duration-200",
     todo.isDndShadowItem && "opacity-70 [--row-bg:var(--row-focus)]! [&>*]:invisible",
     dropping && "outline-2 -outline-offset-2 outline-primary outline-dashed [--row-bg:var(--row-focus)]",
+    // With its menu (or its status menu) open, it's lit up, so it's plain which to-do the menu is about.
+    (menuOpen || statusMenuOpen) && "[--row-bg:var(--row-focus)]!",
   ]}
+  data-menu-target={menuOpen || statusMenuOpen ? "" : undefined}
   {onfocus}
   onkeydown={onRowKeydown}
   onpointermove={(event) => {

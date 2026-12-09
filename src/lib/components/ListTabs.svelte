@@ -96,6 +96,9 @@
 
   // The open tab, clicked again (or Enter on it), opens its menu below it.
   let tabMenuOpen = $state(false);
+  // The tab a right-click menu is open for, lit up so it's plain what the menu is about. Its menu
+  // follows it, so a click on any tab closes it for sure.
+  let contextFor = $state<TListFilter | null>(null);
   // Whether a menu was open as the pointer went down, closing it: the click that follows is only that.
   let menuWasOpen = false;
   let tabMenuAnchor = $state<HTMLElement | null>(null);
@@ -523,8 +526,20 @@
       {@const selected = tab.id === active}
       {@const counted = count(tab.id)}
       {@const sorted = sortOf(tab.id)}
+      {@const target = contextFor === tab.id || (selected && tabMenuOpen)}
       <!-- Right-click (or the menu key) for what can be done to all of a tab's to-dos at once. -->
-      <ContextMenu.Root onOpenChange={opened => opened && hints.done("tabs")}>
+      <ContextMenu.Root
+        open={contextFor === tab.id}
+        onOpenChange={(opened) => {
+          if (opened) {
+            contextFor = tab.id;
+            hints.done("tabs");
+          }
+          else if (contextFor === tab.id) {
+            contextFor = null;
+          }
+        }}
+      >
         <ContextMenu.Trigger>
           {#snippet child({ props })}
             <button
@@ -534,6 +549,11 @@
                   // On the open tab, a click that closes a menu (its own, or another's) only closes it,
                   // rather than open its menu again; another tab still opens. A click that ends a drag
                   // does nothing more. From the keyboard, it's a click.
+                  // A tab's right-click menu goes, whichever tab is clicked.
+                  if (event.detail > 0) {
+                    contextFor = null;
+                  }
+
                   if (event.detail > 0 && ((menuWasOpen && selected) || dropped)) {
                     menuWasOpen = false;
                     dropped = false;
@@ -563,16 +583,19 @@
               tabindex={selected ? 0 : -1}
               class={[
                 "flex max-w-36 shrink-0 items-center gap-0.5 rounded-t-md border-2 border-b-0 border-border px-2.5 pt-1 pb-1 font-hand text-[18px] leading-none font-bold outline-none focus-visible:focus-ring",
-                selected ? "translate-y-(--tab-join) bg-sheet pb-[6px] shadow-[inset_0_3px_0_var(--primary)]" : "bg-sheet-back text-muted-foreground hover:text-foreground",
+                selected && "translate-y-(--tab-join) pb-[6px] shadow-[inset_0_3px_0_var(--primary)]",
+                // With a menu open for it, it's lit up, like a row with the focus.
+                target ? "bg-(--row-focus) text-foreground" : selected ? "bg-sheet" : "bg-sheet-back text-muted-foreground hover:text-foreground",
                 // Nothing left to do there (empty, or all done): the tab steps back.
-                counted.open === 0 && !selected && "border-border/50 opacity-60",
+                counted.open === 0 && !selected && !target && "border-border/50 opacity-60",
                 // Dragged, it rides above the others, under the pointer.
                 dragged === tab.id && "relative z-20 cursor-grabbing opacity-100 shadow-sticker",
               ]}
               style:transform={dragged === tab.id ? `translateX(${dragOffset}px)` : undefined}
               data-quiet={counted.open === 0 ? "" : undefined}
-              data-dragging={dragged === tab.id ? "" : undefined}
+              data-menu-target={target ? "" : undefined}
               title={tabTitle(tab, counted, sorted)}
+              data-dragging={dragged === tab.id ? "" : undefined}
             >
               <span class="min-w-0 truncate py-px pr-0.5">{tab.label}</span>
               {#if isKept(tab)}
@@ -591,8 +614,13 @@
           {/snippet}
         </ContextMenu.Trigger>
         <ContextMenu.Portal>
+          <!-- Below the pointer, from where it slides sideways to stay whole in the popup (beside it,
+               it could only flip, and spilled off the edge with no room either way), and no taller
+               or wider than there's room for. -->
           <ContextMenu.Content
-            class="z-50 min-w-52 rounded-lg border-2 border-border bg-popover p-1 font-bold text-popover-foreground shadow-sticker outline-none"
+            class="z-50 max-h-(--bits-floating-available-height) min-w-52 max-w-(--bits-floating-available-width) overflow-x-hidden overflow-y-auto rounded-lg border-2 border-border bg-popover p-1 font-bold text-popover-foreground shadow-sticker outline-none"
+            side="bottom"
+            align="start"
             collisionPadding={8}
           >
             <SortMenu sort={sorted} onsort={next => onsort(tab.id, next)} />

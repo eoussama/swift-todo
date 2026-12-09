@@ -188,6 +188,54 @@ test.describe("row menus", () => {
 });
 
 test.describe("menus from the pointer", () => {
+  test("keep a menu whole in the popup, and light up what it's for", async ({ popup }) => {
+    for (const name of ["Work", "Home", "Portfolio", "Swift TODO"]) {
+      await popup.getByRole("button", { name: "New list" }).click();
+      await popup.keyboard.type(name);
+      await popup.keyboard.press("Enter");
+    }
+
+    await addTodos(popup, "Install from the store");
+
+    const width = popup.viewportSize()!.width;
+    const whole = async (menu: Locator): Promise<void> => {
+      const box = (await menu.boundingBox())!;
+
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    };
+
+    // The last tab, right-clicked at its far end: the menu and its submenu stay in the popup.
+    const tab = popup.getByRole("tab", { name: /Swift TODO/ });
+    const end = (await tab.boundingBox())!;
+
+    await popup.mouse.click(end.x + end.width - 4, end.y + 10, { button: "right" });
+    await expect(popup.getByRole("menu")).toBeVisible();
+    await whole(popup.getByRole("menu"));
+    await expect(tab).toHaveAttribute("data-menu-target", "");
+    await popup.getByRole("menuitem", { name: "Sort by" }).hover();
+    await expect(popup.getByRole("menu")).toHaveCount(2);
+    await whole(popup.getByRole("menu").last());
+    await popup.keyboard.press("Escape");
+    await popup.keyboard.press("Escape");
+    await expect(popup.getByRole("menu")).toHaveCount(0);
+    await expect(tab).not.toHaveAttribute("data-menu-target");
+
+    // A to-do, right-clicked in its middle: lit up, its menus whole.
+    const target = row(popup, "Install from the store");
+    const middle = (await target.boundingBox())!;
+
+    await popup.mouse.click(middle.x + middle.width / 2, middle.y + 20, { button: "right" });
+    await expect(target).toHaveAttribute("data-menu-target", "");
+    await popup.getByRole("menuitem", { name: "Move to list" }).hover();
+    await expect(popup.getByRole("menu")).toHaveCount(2);
+    await whole(popup.getByRole("menu").first());
+    await whole(popup.getByRole("menu").last());
+    await popup.keyboard.press("Escape");
+    await popup.keyboard.press("Escape");
+    await expect(target).not.toHaveAttribute("data-menu-target");
+  });
+
   test("give the shortcuts' close button a tooltip, as every icon-only button has", async ({ popup }) => {
     await popup.getByRole("button", { name: "Keyboard shortcuts" }).click();
     await popup.getByRole("dialog").getByRole("button", { name: "Close" }).hover();
