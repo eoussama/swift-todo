@@ -8,8 +8,6 @@
   type Props = {
     done: number;
     total: number;
-    /** Changes whenever the pencil should cheer. */
-    wiggle: number;
     /** Overrides what assistive tech hears, when the pencil shows a timer. */
     label?: string;
     valuetext?: string;
@@ -17,7 +15,7 @@
     tool?: TWritingTool;
   };
 
-  const { done, total, wiggle, label = i18n.t("header.progressLabel"), valuetext = i18n.t("header.progress", [String(done), String(total)]), tool = "pencil" }: Props = $props();
+  const { done, total, label = i18n.t("header.progressLabel"), valuetext = i18n.t("header.progress", [String(done), String(total)]), tool = "pencil" }: Props = $props();
 
   const ratio = $derived(total === 0 ? 0 : done / total);
   const TIP = 16;
@@ -69,71 +67,67 @@
   aria-valuetext={valuetext}
   data-tool={tool}
 >
-  {#key wiggle}
-    <div class={["flex h-full w-full origin-center items-center", wiggle > 0 && "animate-cheer"]}>
-      {#if tool === "bar"}
-        <!-- A slim, rounded bar in the accent. -->
-        <span class="relative h-2 min-w-0 flex-1 rounded-full bg-foreground/9" data-pencil="track">
-          <span
-            class="absolute inset-y-0 left-0 min-w-2 rounded-full bg-[linear-gradient(90deg,color-mix(in_srgb,var(--primary)_55%,#ffffff),var(--primary))] transition-[width] duration-500 ease-out"
-            data-pencil="grow"
-            style:width="calc({TIP}px + (100% - {TIP}px) * {ratio})"
-          ></span>
-        </span>
-      {:else}
-        {#if tool === "quill"}
-          <!-- The feather's tip, with its shaft running into the vane. -->
-          <svg viewBox="0 0 12 18" class="h-full w-3 shrink-0" aria-hidden="true" data-pencil="back">
-            <path d="M12 1 C6 1 2.5 5 1 9 C2.5 13 6 17 12 17 Z" fill="var(--feather)" />
-            <path d="M12 1 C6 1 2.5 5 1 9 C2.5 13 6 17 12 17" fill="none" stroke="var(--border)" stroke-width="2" stroke-linejoin="round" />
-            <path d="M4 9 H12" stroke="var(--border)" stroke-width="1.5" />
-          </svg>
-        {:else}
-          <span class={["shrink-0", BACK[tool]]} data-pencil="back"></span>
-        {/if}
-        {#if BAND[tool] !== ""}
-          <span class={["shrink-0", BAND[tool]]} data-pencil="band"></span>
-        {/if}
+  {#if tool === "bar"}
+    <!-- A slim, rounded bar in the accent. -->
+    <span class="relative h-2 min-w-0 flex-1 rounded-full bg-foreground/9" data-pencil="track">
+      <span
+        class="absolute inset-y-0 left-0 min-w-2 rounded-full bg-[linear-gradient(90deg,color-mix(in_srgb,var(--primary)_55%,#ffffff),var(--primary))] transition-[width] duration-500 ease-out"
+        data-pencil="grow"
+        style:width="calc({TIP}px + (100% - {TIP}px) * {ratio})"
+      ></span>
+    </span>
+  {:else}
+    {#if tool === "quill"}
+      <!-- The feather's tip, with its shaft running into the vane. -->
+      <svg viewBox="0 0 12 18" class="h-full w-3 shrink-0" aria-hidden="true" data-pencil="back">
+        <path d="M12 1 C6 1 2.5 5 1 9 C2.5 13 6 17 12 17 Z" fill="var(--feather)" />
+        <path d="M12 1 C6 1 2.5 5 1 9 C2.5 13 6 17 12 17" fill="none" stroke="var(--border)" stroke-width="2" stroke-linejoin="round" />
+        <path d="M4 9 H12" stroke="var(--border)" stroke-width="1.5" />
+      </svg>
+    {:else}
+      <span class={["shrink-0", BACK[tool]]} data-pencil="back"></span>
+    {/if}
+    {#if BAND[tool] !== ""}
+      <span class={["shrink-0", BAND[tool]]} data-pencil="band"></span>
+    {/if}
 
-        <span class="relative h-full min-w-0 flex-1" data-pencil="track">
-          <!-- The line still to write. -->
-          <span class="absolute top-1/2 right-0 left-0 -translate-y-1/2 border-t-2 border-dashed border-border/30" data-pencil="line"></span>
+    <span class="relative h-full min-w-0 flex-1" data-pencil="track">
+      <!-- The line still to write. -->
+      <span class="absolute top-1/2 right-0 left-0 -translate-y-1/2 border-t-2 border-dashed border-border/30" data-pencil="line"></span>
 
-          <span
-            class="absolute inset-y-0 left-0 flex transition-[width] duration-500 ease-out"
-            data-pencil="grow"
-            style:width="calc({TIP}px + (100% - {TIP}px) * {ratio})"
-          >
-            <span data-pencil="body" class={["h-full min-w-0 flex-1", BODY[tool]]}></span>
-            <svg viewBox="0 0 16 18" class="-ml-px h-full w-4 shrink-0" aria-hidden="true" data-pencil="tip">
-              {#if tool === "pencil"}
-                <!-- Sharpened wood, and the lead. -->
-                <path d="M1 1 L15 9 L1 17 Z" fill="var(--wood)" stroke="var(--border)" stroke-width="2" stroke-linejoin="round" />
-                <path d="M9.6 5.8 L15 9 L9.6 12.2 Z" fill="var(--border)" />
-              {:else if tool === "marker"}
-                <!-- The collar, and the felt tip in the ink's color. -->
-                <path d="M1 1 L8 4.5 L8 13.5 L1 17 Z" fill="#d9d4c7" stroke="var(--border)" stroke-width="2" stroke-linejoin="round" />
-                <path d="M8 6.5 L12.5 7.4 C15.4 8 15.4 10 12.5 10.6 L8 11.5 Z" fill="var(--primary)" stroke="var(--border)" stroke-width="1.6" stroke-linejoin="round" />
-              {:else if tool === "chalk"}
-                <!-- Worn round from writing, with no seam where it meets the stick. -->
-                <path d="M0 1 H5 C11 1 15 5 15 9 C15 13 11 17 5 17 H0 Z" fill="var(--chalk)" />
-                <path d="M0 1 H5 C11 1 15 5 15 9 C15 13 11 17 5 17 H0" fill="none" stroke="var(--border)" stroke-opacity="0.7" stroke-width="2" />
-              {:else if tool === "quill"}
-                <!-- The vane narrowing to the bare shaft, and the cut nib, wet with ink. -->
-                <path d="M0 1 C3 1 5 5 7 7 L7 11 C5 13 3 17 0 17 Z" fill="var(--feather)" />
-                <path d="M0 1 C3 1 5 5 7 7 M7 11 C5 13 3 17 0 17" fill="none" stroke="var(--border)" stroke-width="2" />
-                <path d="M0 9 H10" stroke="var(--border)" stroke-width="1.5" />
-                <path d="M7 7 H10 V11 H7 Z" fill="#eadcbc" stroke="var(--border)" stroke-width="1.4" stroke-linejoin="round" />
-                <path d="M10 6.6 L15.5 9 L10 11.4 Z" fill="var(--border)" />
-              {:else}
-                <!-- A metal cone, and the ball. -->
-                <path d="M1 1 L12 7.2 L12 10.8 L1 17 Z" fill="var(--metal)" stroke="var(--border)" stroke-width="2" stroke-linejoin="round" />
-                <path d="M12 7.4 L15.5 9 L12 10.6 Z" fill="var(--border)" />
-              {/if}
-            </svg>
-          </span>
-        </span>
-      {/if}
-    </div>
-  {/key}
+      <span
+        class="absolute inset-y-0 left-0 flex transition-[width] duration-500 ease-out"
+        data-pencil="grow"
+        style:width="calc({TIP}px + (100% - {TIP}px) * {ratio})"
+      >
+        <span data-pencil="body" class={["h-full min-w-0 flex-1", BODY[tool]]}></span>
+        <svg viewBox="0 0 16 18" class="-ml-px h-full w-4 shrink-0" aria-hidden="true" data-pencil="tip">
+          {#if tool === "pencil"}
+            <!-- Sharpened wood, and the lead. -->
+            <path d="M1 1 L15 9 L1 17 Z" fill="var(--wood)" stroke="var(--border)" stroke-width="2" stroke-linejoin="round" />
+            <path d="M9.6 5.8 L15 9 L9.6 12.2 Z" fill="var(--border)" />
+          {:else if tool === "marker"}
+            <!-- The collar, and the felt tip in the ink's color. -->
+            <path d="M1 1 L8 4.5 L8 13.5 L1 17 Z" fill="#d9d4c7" stroke="var(--border)" stroke-width="2" stroke-linejoin="round" />
+            <path d="M8 6.5 L12.5 7.4 C15.4 8 15.4 10 12.5 10.6 L8 11.5 Z" fill="var(--primary)" stroke="var(--border)" stroke-width="1.6" stroke-linejoin="round" />
+          {:else if tool === "chalk"}
+            <!-- Worn round from writing, with no seam where it meets the stick. -->
+            <path d="M0 1 H5 C11 1 15 5 15 9 C15 13 11 17 5 17 H0 Z" fill="var(--chalk)" />
+            <path d="M0 1 H5 C11 1 15 5 15 9 C15 13 11 17 5 17 H0" fill="none" stroke="var(--border)" stroke-opacity="0.7" stroke-width="2" />
+          {:else if tool === "quill"}
+            <!-- The vane narrowing to the bare shaft, and the cut nib, wet with ink. -->
+            <path d="M0 1 C3 1 5 5 7 7 L7 11 C5 13 3 17 0 17 Z" fill="var(--feather)" />
+            <path d="M0 1 C3 1 5 5 7 7 M7 11 C5 13 3 17 0 17" fill="none" stroke="var(--border)" stroke-width="2" />
+            <path d="M0 9 H10" stroke="var(--border)" stroke-width="1.5" />
+            <path d="M7 7 H10 V11 H7 Z" fill="#eadcbc" stroke="var(--border)" stroke-width="1.4" stroke-linejoin="round" />
+            <path d="M10 6.6 L15.5 9 L10 11.4 Z" fill="var(--border)" />
+          {:else}
+            <!-- A metal cone, and the ball. -->
+            <path d="M1 1 L12 7.2 L12 10.8 L1 17 Z" fill="var(--metal)" stroke="var(--border)" stroke-width="2" stroke-linejoin="round" />
+            <path d="M12 7.4 L15.5 9 L12 10.6 Z" fill="var(--border)" />
+          {/if}
+        </svg>
+      </span>
+    </span>
+  {/if}
 </div>

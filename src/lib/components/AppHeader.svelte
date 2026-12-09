@@ -109,12 +109,11 @@
 
   <div class="relative mt-2.5">
     {#if timer === null}
-      <PencilProgress {done} {total} wiggle={celebrations} {tool} />
+      <PencilProgress {done} {total} {tool} />
     {:else}
       <PencilProgress
         done={timer.elapsed}
         total={timer.total}
-        wiggle={0}
         {tool}
         label={i18n.t("focus.timerLabel")}
         valuetext={i18n.t("focus.timeLeft", [timer.left])}

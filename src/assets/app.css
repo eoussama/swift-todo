@@ -70,18 +70,9 @@
   --shadow-sticker: 0 3px 0 0 var(--sticker);
   --shadow-sticker-sm: 0 2px 0 0 var(--sticker);
 
-  --animate-cheer: cheer 0.75s ease-in-out;
   --animate-draw: draw 0.28s ease-out both;
   --animate-pop: pop 0.25s ease-out both;
   --animate-burst: burst 0.9s cubic-bezier(0.2, 0.7, 0.3, 1) both;
-
-  /* A bounce from the center: stretch, squash, settle. */
-  @keyframes cheer {
-    0%, 100% { transform: scale(1) rotate(0deg); }
-    20% { transform: scale(1.05, 1.35) rotate(-1.5deg); }
-    45% { transform: scale(0.97, 0.85) rotate(1deg); }
-    70% { transform: scale(1.02, 1.12) rotate(-0.5deg); }
-  }
 
   /* Draws an SVG stroke whose pathLength is 1. */
   @keyframes draw {
