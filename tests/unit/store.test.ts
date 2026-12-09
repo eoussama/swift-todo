@@ -199,7 +199,7 @@ describe("todoStore", () => {
 
     const result = await store.importData({ todos: [], lists: [{ id: "a", name: "A", emoji: null }], prefs: null }, "merge");
 
-    expect(result).toEqual({ added: 0, skipped: 0, trashed: 0 });
+    expect(result).toEqual({ added: 0, skipped: 0, trashed: 0, toTrash: 0, ids: {} });
     expect(store.lists).toHaveLength(1);
   });
 

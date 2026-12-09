@@ -341,7 +341,7 @@ settings:
     csv: CSV
     copy: Copy as text
     copied: Copied the current list.
-    exportHint: The backup has everything, hidden text included, and can be imported again. Markdown, CSV and copied text are for other apps, and show hidden to-dos only as hidden.
+    exportHint: The backup has everything, and imports again as it was. That's every to-do (hidden text included), lists and the trash, settings, how this device shows things, and the files attached on it. Markdown, CSV and copied text are for other apps, and show hidden to-dos only as hidden.
     import: Import a backup
     importHint: A JSON backup from Swift TODO, from this or another browser.
     chooseFile: Choose a file…
@@ -358,10 +358,21 @@ settings:
     merge: Add to my to-dos
     replace: Replace my to-dos
     replaceHint: Replacing moves your current to-dos to the trash, so you can still restore them.
+    settingsHint: Either way, the backup's settings, sorts and stages come along.
     imported:
       0: Nothing new to import.
       1: Imported 1 to-do.
       n: Imported $1 to-dos.
+    toTrash:
+      1: 1 to-do went back to the trash.
+      n: $1 to-dos went back to the trash.
+    filesLeft:
+      1: 1 attached file didn't fit on this device, so it was left out.
+      n: $1 attached files didn't fit on this device, so they were left out.
+    filesFailed:
+      1: 1 attached file couldn't be saved on this device.
+      n: $1 attached files couldn't be saved on this device.
+    tooBig: This backup is too big to import again whole. Keep fewer files attached, or fewer to-dos, and export it again.
     importTitle: Import a backup
     importDone: Done. You can close this tab.
   focus:

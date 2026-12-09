@@ -3,6 +3,8 @@
 
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
 
+  import { readSettingsFolded, saveSettingsFolded } from "@/lib/export/device";
+
 
 
   type Props = {
@@ -16,31 +18,15 @@
   const { id, title, collapsible = true, children }: Props = $props();
 
   // Folded sections stay folded on this device, like the list's Done section.
-  const FOLDED_KEY = "swift-todo:settings-folded";
-
-  function readFolded(): Array<string> {
-    try {
-      const value = JSON.parse(String(localStorage.getItem(FOLDED_KEY))) as unknown;
-
-      return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
-    }
-    catch {
-      return [];
-    }
-  }
-
   // Read once; toggling writes over it.
-  let folded = $derived(collapsible && readFolded().includes(id));
+  let folded = $derived(collapsible && readSettingsFolded(localStorage).includes(id));
 
   function toggle(): void {
     folded = !folded;
 
-    const others = readFolded().filter(entry => entry !== id);
+    const others = readSettingsFolded(localStorage).filter(entry => entry !== id);
 
-    try {
-      localStorage.setItem(FOLDED_KEY, JSON.stringify(folded ? [...others, id] : others));
-    }
-    catch {}
+    saveSettingsFolded(localStorage, folded ? [...others, id] : others);
   }
 </script>
 

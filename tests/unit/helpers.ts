@@ -4,6 +4,7 @@ import type { TBudgetArea } from "~/lib/todos/write-budget";
 
 import { vi } from "vitest";
 
+import { parseDeviceSettings } from "~/lib/export/device";
 import { DEFAULT_SYNC_LIMITS } from "~/lib/todos/limits";
 import { SyncTodoRepository } from "~/lib/todos/sync-repository";
 
@@ -108,4 +109,28 @@ export function createDevice(options: Partial<TRepositoryOptions> & { sync?: TMe
  */
 export async function texts(device: TDevice): Promise<Array<string>> {
   return (await device.repository.load()).todos.map(todo => todo.text);
+}
+
+/** What a backup holds besides the to-dos, lists and settings, left empty: no trash, a device as it starts, no files. */
+export const BACKUP_EXTRAS = { trash: [], device: parseDeviceSettings({})!, attachments: [] };
+
+/** Page `localStorage`, kept in memory: what's read and written, and nothing else. */
+export type TMemoryStorage = Pick<Storage, "getItem" | "setItem"> & { data: Map<string, string> };
+
+/**
+ * Creates a page `localStorage` kept in memory.
+ *
+ * @param initial What it holds to begin with.
+ * @returns The storage.
+ */
+export function memoryStorage(initial: Record<string, string> = {}): TMemoryStorage {
+  const data = new Map(Object.entries(initial));
+
+  return {
+    data,
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      data.set(key, value);
+    },
+  };
 }

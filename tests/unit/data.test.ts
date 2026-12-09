@@ -10,7 +10,7 @@ import { DEFAULT_PREFS } from "~/lib/prefs/prefs";
 import { toDateString } from "~/lib/time/date";
 import { TodoError } from "~/lib/todos/errors";
 
-import { createDevice } from "./helpers";
+import { BACKUP_EXTRAS, createDevice } from "./helpers";
 
 
 
@@ -153,7 +153,7 @@ describe("export formats", () => {
     expect(toMarkdown([secret], lists, "Inbox", "Hidden to-do")).toContain("- [ ] Hidden to-do 📅 2026-11-24 🔁 ");
     expect(toCsv([secret], lists, "Inbox", "Hidden to-do").split("\r\n")[1]).toMatch(/^[^,]*,Hidden to-do,no,2026-11-24,[^,]+,,$/);
     // The backup keeps it all, to restore it.
-    expect(JSON.stringify(toBackup({ todos: [secret], lists, prefs: DEFAULT_PREFS }, NOW))).toContain("Safe code 4321 #vault");
+    expect(JSON.stringify(toBackup({ ...BACKUP_EXTRAS, todos: [secret], lists, prefs: DEFAULT_PREFS }, NOW))).toContain("Safe code 4321 #vault");
   });
 
   it("names files after the day", () => {
@@ -168,7 +168,7 @@ describe("backups", () => {
       todo({ id: "a1", text: "Plan", list: "work01", due: "2026-11-24", repeat: "wd", source, today: "2026-11-21" }),
       todo({ id: "a2", text: "Kept", done: true, keepOnDevice: true, position: "a1" }),
     ];
-    const backup = toBackup({ todos: original, lists, prefs: { ...DEFAULT_PREFS, skin: "chalk" } }, NOW);
+    const backup = toBackup({ ...BACKUP_EXTRAS, todos: original, lists, prefs: { ...DEFAULT_PREFS, skin: "chalk" } }, NOW);
 
     expect(backup).toMatchObject({ app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: NOW.toISOString() });
 

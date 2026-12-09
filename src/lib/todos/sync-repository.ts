@@ -19,6 +19,7 @@ import { DOC_KEYS, mergeDoc } from "./merge-docs";
 import { compareTodos, createId, decodeTodo, decodeTrashed, draftTodo, encodeTodo, idFromKey, idFromTrashKey, isTodoRecord, normalizeTodoText, readRecords, readTrash, sanitizeSource, todoKey, trashKey } from "./model";
 import { planMove, positionAfter } from "./ordering";
 import { areaBytes, itemBytes } from "./size";
+import { mergeStages, renameStage } from "./status";
 import { WriteBudget } from "./write-budget";
 
 
@@ -567,16 +568,18 @@ export class SyncTodoRepository implements TTodoRepository {
   }
 
   /**
-   * Imports a backup. Merging adds the to-dos and lists that aren't here yet;
-   * replacing moves the current to-dos to the trash (so they can be restored)
-   * and takes the backup's lists and settings.
+   * Imports a backup. Merging adds the to-dos, lists and trash that aren't here
+   * yet; replacing moves the current to-dos to the trash (so they can be
+   * restored) and takes the backup's lists. Either way, the backup's settings
+   * are taken: merging keeps the sorts and stages of one's own that are here
+   * too. The lists kept on the backup's device are kept on this one as well.
    *
    * @param data The validated backup.
    * @param mode Merge with or replace the current to-dos.
-   * @returns What was added, skipped and trashed.
+   * @returns What was added, skipped and trashed, and where the backup's to-dos are now.
    */
   async importData(data: TImportData, mode: TImportMode): Promise<TImportResult> {
-    const result: TImportResult = { added: 0, skipped: 0, trashed: 0 };
+    const result: TImportResult = { added: 0, skipped: 0, trashed: 0, toTrash: 0, ids: {} };
 
     await this.mutate((state) => {
       const current = this.view(state);
@@ -586,36 +589,78 @@ export class SyncTodoRepository implements TTodoRepository {
       // Merging, one in the list already is skipped, and one in the trash is added under a new ID,
       // so the trashed one stays restorable. Replacing, a backup copy of a to-do now in the trash
       // gets a new ID, so the trash and the list never hold the same ID, and its writes can't clash.
-      const incoming = mode === "replace"
-        ? data.todos.map(todo => (existing.has(todo.id) || state.trashRecords.has(todo.id) ? { ...todo, id: createId() } : todo))
-        : data.todos
-            .filter(todo => !existing.has(todo.id))
-            .map(todo => (state.trashRecords.has(todo.id) ? { ...todo, id: createId() } : todo));
+      const picked = data.todos.filter(todo => mode === "replace" || !existing.has(todo.id));
+
+      // Skipped, a to-do is here under its own ID; added, under the one it was given.
+      for (const todo of data.todos) {
+        result.ids[todo.id] = todo.id;
+      }
+
+      const incoming = picked.map((todo) => {
+        const added = existing.has(todo.id) || state.trashRecords.has(todo.id) ? { ...todo, id: createId() } : todo;
+
+        result.ids[todo.id] = added.id;
+
+        return added;
+      });
 
       if (mode === "replace") {
         changes.push(...current.map(todo => this.trashChange(state, todo)));
         result.trashed = current.length;
       }
 
-      const now = this.now();
+      const currentLists = parseLists(state.docs.lists);
+      const lists = (mode === "replace"
+        ? [...data.lists]
+        : [...currentLists, ...data.lists.filter(list => !currentLists.some(own => own.id === list.id))]).slice(0, MAX_LISTS);
 
-      changes.push(...this.placeTodos(state, incoming, () => now));
+      // Kept on the backup's device, kept on this one too: for lists that are here now.
+      const kept = data.deviceLists === undefined
+        ? undefined
+        : [...new Set([...(mode === "replace" ? [] : state.deviceLists), ...data.deviceLists])].filter(id => lists.some(list => list.id === id));
+
+      const now = this.now();
+      const own = parsePrefs(state.docs.prefs);
+      // Merging, the backup's stages join the ones here, and its to-dos follow theirs.
+      const merged = mergeStages(own.stages, data.prefs?.stages ?? []);
+      const staged = mode === "merge" && data.prefs !== null ? incoming.map(todo => ({ ...todo, stage: renameStage(todo.stage, merged.renamed) })) : incoming;
+
+      // One in a list kept on this device stays here, as one added to it by hand would.
+      changes.push(...this.placeTodos(state, staged, () => now, new Set(kept ?? state.deviceLists)));
+
+      // A list kept here only now, merging: the to-dos already in it are kept here too, as when kept from its tab.
+      if (mode === "merge" && kept !== undefined) {
+        const newly = new Set(kept.filter(id => !state.deviceLists.has(id)));
+
+        changes.push(...current
+          .filter(todo => todo.list !== null && newly.has(todo.list) && !todo.keepOnDevice)
+          // Stryker disable next-line StringLiteral: a change's location is only ever compared with "sync".
+          .map(todo => ({ id: todo.id, record: encodeTodo({ ...todo, keepOnDevice: true, keptWithList: true, updatedAt: stampAfter(todo.updatedAt, now) }), location: "device" as const })));
+      }
 
       result.added = incoming.length;
       result.skipped = data.todos.length - incoming.length;
 
-      const currentLists = parseLists(state.docs.lists);
-      const lists = mode === "replace"
-        ? [...data.lists]
-        : [...currentLists, ...data.lists.filter(list => !currentLists.some(own => own.id === list.id))];
+      // The backup's trash, where it has no namesake here: in the list, the trash, or just imported.
+      const taken = new Set([...existing, ...state.trashRecords.keys(), ...incoming.map(todo => todo.id)]);
 
-      const docs: TMutation["docs"] = { lists: encodeLists(lists.slice(0, MAX_LISTS)) };
-
-      if (mode === "replace" && data.prefs !== null) {
-        docs.prefs = mergePrefs(state.docs.prefs, data.prefs);
+      for (const todo of data.trash ?? []) {
+        if (!taken.has(todo.id)) {
+          taken.add(todo.id);
+          result.ids[todo.id] = todo.id;
+          result.toTrash++;
+          // Stryker disable next-line StringLiteral: a change's location is only ever compared with "sync".
+          changes.push({ id: todo.id, record: null, location: "device", trashed: { ...encodeTodo(todo), x: todo.deletedAt } });
+        }
       }
 
-      return { changes, docs };
+      const docs: TMutation["docs"] = { lists: encodeLists(lists) };
+
+      if (data.prefs !== null) {
+        docs.prefs = mergePrefs(state.docs.prefs, mode === "replace" ? data.prefs : { ...data.prefs, sorts: { ...own.sorts, ...data.prefs.sorts }, stages: merged.stages });
+      }
+
+      return { changes, docs, deviceLists: kept };
     });
 
     return result;

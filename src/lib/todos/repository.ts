@@ -56,6 +56,10 @@ export type TImportData = {
   todos: ReadonlyArray<TTodo>;
   lists: ReadonlyArray<TList>;
   prefs: TPrefs | null;
+  /** Deleted to-dos, back to the trash; older backups have none. */
+  trash?: ReadonlyArray<TTrashedTodo>;
+  /** The lists kept on the device the backup was made on; older backups don't say. */
+  deviceLists?: ReadonlyArray<string>;
 };
 
 export type TImportMode = "merge" | "replace";
@@ -65,6 +69,13 @@ export type TImportResult = {
   skipped: number;
   /** In replace mode, the to-dos that were moved to the trash. */
   trashed: number;
+  /** The backup's own trash put back in the trash here. */
+  toTrash: number;
+  /**
+   * The backup's to-dos found here after the import (added, already here, or put back in the
+   * trash), each backup ID with the ID it has here, so their attachments can follow.
+   */
+  ids: Record<string, string>;
 };
 
 export type TTodoRepository = {

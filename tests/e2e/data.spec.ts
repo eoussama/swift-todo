@@ -78,6 +78,91 @@ test.describe("your data", () => {
     await expect.poll(async () => listedTexts(popup)).toEqual(["From the backup", "Done in the backup"]);
   });
 
+  test("brings everything back from its own backup: lists put away, sorts, the trash, files and the device's ways", async ({ popup, openPopup, storage, worker }) => {
+    test.slow();
+
+    // A list, sorted its own way, and a hidden one.
+    for (const name of ["Work", "Home"]) {
+      await popup.getByRole("button", { name: "New list" }).click();
+      await popup.keyboard.type(name);
+      await popup.keyboard.press("Enter");
+    }
+
+    await addTodos(popup, "Fix the roof", "Paint the door", "Old idea");
+    await popup.getByRole("tab", { name: /Home/ }).click({ button: "right" });
+    await popup.getByRole("menuitem", { name: "Sort by" }).hover();
+    await popup.getByRole("menuitemradio", { name: "A to Z" }).click();
+    await popup.getByRole("tab", { name: /Work/ }).click({ button: "right" });
+    await popup.getByRole("menuitem", { name: "Hide list" }).click();
+    await expect(popup.getByRole("tab", { name: /Work/ })).toHaveCount(0);
+
+    // One erased into the trash, a file on another, and the Done section folded.
+    await popup.locator("[data-todo-row]", { hasText: "Old idea" }).click({ button: "right" });
+    await popup.getByRole("menuitem", { name: "Erase" }).click();
+    await popup.locator("[data-todo-row]", { hasText: "Fix the roof" }).evaluate((row) => {
+      const data = new DataTransfer();
+
+      data.items.add(new File(["roof plans"], "plans.txt", { type: "text/plain" }));
+      row.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await expect(popup.locator("[data-chip=files]")).toHaveCount(1);
+    await popup.locator("[data-todo-row]", { hasText: "Paint the door" }).getByRole("checkbox").click();
+    await popup.getByRole("button", { name: /^Done · 1/ }).click();
+    await expect(popup.getByRole("button", { name: /^Done · 1/ })).toHaveAttribute("aria-expanded", "false");
+
+    let settings = await openData(popup);
+    const first = await download(popup, settings, "Backup (JSON)");
+
+    // Wiped: every setting, to-do, list and file, as a new profile.
+    await popup.close();
+    await worker.evaluate(async () => {
+      const api = (globalThis as unknown as { chrome: { storage: Record<"sync" | "local", { clear: () => Promise<void> }> } }).chrome;
+
+      await api.storage.sync.clear();
+      await api.storage.local.clear();
+    });
+
+    // Left with the settings open, it opens them again.
+    const fresh = await openPopup({ restored: true });
+
+    // Its files go once no page has them open.
+    await fresh.evaluate(async () => {
+      localStorage.clear();
+      await new Promise(resolve => Object.assign(indexedDB.deleteDatabase("swift-todo-files"), { onsuccess: resolve, onblocked: resolve }));
+    });
+    await fresh.close();
+    // Nothing left but the storage version a new profile writes.
+    expect(Object.keys(await storage("sync"))).toEqual(["meta"]);
+
+    const again = await openPopup();
+
+    settings = await openData(again);
+    await settings.locator("#import-file").setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: Buffer.from(first.text) });
+    await settings.getByRole("button", { name: "Replace my to-dos" }).click();
+    await expect(again.getByText("Imported 2 to-dos.")).toBeVisible();
+    await again.keyboard.press("Escape");
+
+    // As it was: the open tab, its sort, the hidden list, the trash and the file, and the folded section.
+    const restored = await openPopup({ restored: true });
+
+    await expect(restored.getByRole("tab", { name: /Home/ })).toHaveAttribute("aria-selected", "true");
+    await expect(restored.getByRole("tab", { name: /Home/ })).toHaveAccessibleName(/Sorted: A to Z/);
+    await expect(restored.getByRole("tab", { name: /Work/ })).toHaveCount(0);
+    await expect(restored.getByRole("button", { name: "Trash · 1" })).toBeVisible();
+    await expect(restored.locator("[data-chip=files]")).toHaveCount(1);
+    await expect(restored.getByRole("button", { name: /^Done · 1/ })).toHaveAttribute("aria-expanded", "false");
+
+    // And its own backup is the same, but for when it was made and the to-dos saved anew.
+    const second = await download(restored, await openData(restored), "Backup (JSON)");
+    const comparable = (text: string): unknown => {
+      const { exportedAt: _at, ...backup } = JSON.parse(text) as { exportedAt: string; todos: Array<{ updatedAt: number }> };
+
+      return { ...backup, todos: backup.todos.map(todo => ({ ...todo, updatedAt: 0 })) };
+    };
+
+    expect(comparable(second.text)).toEqual(comparable(first.text));
+  });
+
   test("refuses a file that isn't a backup", async ({ popup }) => {
     const settings = await openData(popup);
 

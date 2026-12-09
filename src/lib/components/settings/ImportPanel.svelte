@@ -5,9 +5,12 @@
 
   import UploadIcon from "@lucide/svelte/icons/upload";
   import { i18n } from "#i18n";
-  import { Button } from "@/lib/components/ui/button";
+  import { attachments } from "@/lib/attachments/attachments.svelte";
 
-  import { MAX_BACKUP_SIZE, parseBackup } from "@/lib/export/backup";
+  import { Button } from "@/lib/components/ui/button";
+  import { MAX_BACKUP_BYTES, parseBackup } from "@/lib/export/backup";
+  import { applyDeviceSettings } from "@/lib/export/device";
+  import { restoreAttachments } from "@/lib/export/files";
   import { errorMessage } from "@/lib/messages";
   import { toast } from "@/lib/toast";
   import { TodoError } from "@/lib/todos/errors";
@@ -22,7 +25,8 @@
 
   const { store, ondone }: Props = $props();
 
-  let preview = $state<TBackupPreview | null>(null);
+  // Raw: a backup can hold a lot (its files, as text), and nothing in it changes.
+  let preview = $state.raw<TBackupPreview | null>(null);
   let input = $state<HTMLInputElement | null>(null);
 
   async function read(event: Event): Promise<void> {
@@ -35,9 +39,8 @@
     }
 
     try {
-      // Refuse huge files before reading them into memory (the limit is in
-      // characters, and a character takes up to 4 bytes).
-      if (file.size > MAX_BACKUP_SIZE * 4) {
+      // Refuse huge files before reading them into memory.
+      if (file.size > MAX_BACKUP_BYTES) {
         throw new TodoError("invalid-backup");
       }
 
@@ -59,10 +62,35 @@
       return;
     }
 
-    const result = await store.importData(preview.data, mode);
+    const { data, device, attachments: files } = preview;
+    const result = await store.importData(data, mode);
 
     if (result !== undefined) {
-      toast.success(i18n.t("settings.data.imported", result.added));
+      // The files follow their to-dos; this device takes the backup's ways of showing things, its open tab too.
+      const restored = await restoreAttachments(attachments, files, result.ids, new Set(store.todos.map(todo => todo.id)));
+
+      if (device !== null) {
+        applyDeviceSettings(localStorage, device);
+
+        if (device.filter !== null) {
+          await store.setFilter(device.filter);
+        }
+      }
+
+      // What was added, and what went back to the trash; nothing new only when neither.
+      const imported = result.added > 0 || result.toTrash === 0 ? i18n.t("settings.data.imported", result.added) : "";
+
+      toast.success([imported, result.toTrash > 0 ? i18n.t("settings.data.toTrash", result.toTrash) : ""].filter(part => part !== "").join(" "));
+
+      // Files past the room there is on this device, or that couldn't be stored, stay behind, and it says which.
+      if (restored.full > 0) {
+        toast.error(i18n.t("settings.data.filesLeft", restored.full));
+      }
+
+      if (restored.failed > 0) {
+        toast.error(i18n.t("settings.data.filesFailed", restored.failed));
+      }
+
       preview = null;
       ondone?.();
     }
@@ -85,7 +113,7 @@
         <Button size="sm" onclick={() => void apply("merge")}>{i18n.t("settings.data.merge")}</Button>
         <Button size="sm" variant="outline" onclick={() => void apply("replace")}>{i18n.t("settings.data.replace")}</Button>
       </div>
-      <p class="text-xs font-semibold text-muted-foreground">{i18n.t("settings.data.replaceHint")}</p>
+      <p class="text-xs font-semibold text-muted-foreground">{i18n.t("settings.data.replaceHint")} {i18n.t("settings.data.settingsHint")}</p>
     </div>
   {/if}
 </div>

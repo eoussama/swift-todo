@@ -439,7 +439,10 @@ describe("importing", () => {
 
     const result = await device.repository.importData({ todos: [backupTodo], lists: [], prefs: null }, "replace");
 
-    expect(result).toEqual({ added: 1, skipped: 0, trashed: 1 });
+    expect(result).toMatchObject({ added: 1, skipped: 0, trashed: 1 });
+    // The copy here went to the trash with its ID, so the backup's gets a new one.
+    expect(result.ids.imp).not.toBe("imp");
+    expect((await device.repository.load()).todos[0]!.id).toBe(result.ids.imp);
     expect((await device.repository.load()).todos.map(todo => todo.text)).toEqual(["Imported"]);
   });
 
@@ -473,12 +476,19 @@ describe("importing", () => {
     expect(device.sync.data.get("lists")).toEqual(encodeLists(lists(MAX_LISTS)));
   });
 
-  it("keeps the current settings when merging", async () => {
+  it("takes the backup's settings when merging, keeping the sorts and stages here too", async () => {
     const device = createDevice();
+    const mine = { id: "mine01", name: "Mine", status: "doing" as const };
+    const theirs = { id: "their1", name: "Theirs", status: "done" as const };
 
-    await device.repository.importData({ todos: [], lists: [], prefs: { ...DEFAULT_PREFS, skin: "chalk" } }, "merge");
+    await device.repository.savePrefs({ sorts: { inbox: "alpha", all: "due" }, stages: [mine] });
+    await device.repository.importData({ todos: [], lists: [], prefs: { ...DEFAULT_PREFS, skin: "chalk", sorts: { all: "newest", work01: "oldest" }, stages: [{ ...mine, name: "Renamed" }, theirs] } }, "merge");
 
-    expect((await device.repository.load()).prefs.skin).toBe(DEFAULT_PREFS.skin);
+    const { prefs } = await device.repository.load();
+
+    expect(prefs.skin).toBe("chalk");
+    expect(prefs.sorts).toEqual({ inbox: "alpha", all: "newest", work01: "oldest" });
+    expect(prefs.stages).toEqual([mine, theirs]);
   });
 
   it("leaves the settings alone when replacing with a backup that has none", async () => {
@@ -613,7 +623,7 @@ describe("flushing", () => {
     const result = await device.repository.importData({ todos, lists: [], prefs: null }, "replace");
     const snapshot = await device.repository.load();
 
-    expect(result).toEqual({ added: 1, skipped: 0, trashed: 1 });
+    expect(result).toEqual({ added: 1, skipped: 0, trashed: 1, toTrash: 0, ids: { [kept.id]: snapshot.todos[0]!.id } });
     expect(snapshot.todos).toHaveLength(1);
     expect(snapshot.todos[0]).toMatchObject({ text: "Kept here", location: "device", keepOnDevice: true });
     expect(snapshot.todos[0]!.id).not.toBe(kept.id);

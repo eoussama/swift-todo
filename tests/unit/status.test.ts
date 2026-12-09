@@ -7,7 +7,7 @@ import { decodeTodo, encodeTodo } from "~/lib/todos/model";
 import { isStageValue, MAX_STAGE_NAME_LENGTH, MAX_STAGES_PER_STATUS, normalizeStageName, parseStages, stageOf, stagesUnder, statusFields, statusOf } from "~/lib/todos/status";
 import { TodoStore } from "~/lib/todos/todos.svelte";
 
-import { createDevice } from "./helpers";
+import { BACKUP_EXTRAS, createDevice } from "./helpers";
 
 
 
@@ -121,7 +121,7 @@ describe("stored stage", () => {
 
   it("goes into backups and comes back from them", () => {
     const stored = decodeTodo("abc", encodeTodo({ ...todo, stage: "doing" }), "sync");
-    const backup = toBackup({ todos: [stored], lists: [], prefs: { ...DEFAULT_PREFS, stages: [review] } }, new Date(0));
+    const backup = toBackup({ ...BACKUP_EXTRAS, todos: [stored], lists: [], prefs: { ...DEFAULT_PREFS, stages: [review] } }, new Date(0));
     const { data } = parseBackup(JSON.stringify(backup));
 
     expect(data.todos[0]!.stage).toBe("doing");

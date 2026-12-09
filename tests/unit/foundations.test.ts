@@ -320,7 +320,7 @@ describe("import", () => {
     ...extra,
   });
 
-  it("merges: adds new to-dos and lists, skips ones already here", async () => {
+  it("merges: adds new to-dos and lists, skips ones already here, and takes the settings", async () => {
     const device = createDevice();
     const own = await device.repository.add("Mine");
 
@@ -332,13 +332,14 @@ describe("import", () => {
       prefs: { ...DEFAULT_PREFS, skin: "chalk" },
     }, "merge");
 
-    expect(result).toEqual({ added: 1, skipped: 1, trashed: 0 });
+    // Skipped, a to-do is found here under its own ID.
+    expect(result).toEqual({ added: 1, skipped: 1, trashed: 0, toTrash: 0, ids: { [own.id]: own.id, imported01: "imported01" } });
 
     const snapshot = await device.repository.load();
 
     expect(snapshot.todos.map(todo => todo.text).sort()).toEqual(["From backup", "Mine"]);
     expect(snapshot.lists.map(list => list.name)).toEqual(["Work", "Fun"]);
-    expect(snapshot.prefs.skin).toBe("notepad");
+    expect(snapshot.prefs.skin).toBe("chalk");
   });
 
   it("replaces: trashes current to-dos and takes the backup's lists and settings", async () => {
@@ -352,7 +353,7 @@ describe("import", () => {
       prefs: { ...DEFAULT_PREFS, skin: "scroll" },
     }, "replace");
 
-    expect(result).toEqual({ added: 2, skipped: 0, trashed: 1 });
+    expect(result).toEqual({ added: 2, skipped: 0, trashed: 1, toTrash: 0, ids: { imported01: "imported01", kept000001: "kept000001" } });
 
     const snapshot = await device.repository.load();
 

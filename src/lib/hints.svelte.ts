@@ -1,3 +1,7 @@
+import { HINTS_KEY, readStored } from "./export/device";
+
+
+
 /**
  * One-time tips that point out what's easy to miss, each shown once on a
  * device, when it's useful: how to see a long to-do whole, the tabs' menus,
@@ -5,21 +9,16 @@
  */
 export type THint = "long" | "tabs" | "menu";
 
-/** Where the tips already shown are remembered, in page `localStorage`. */
-export const HINTS_KEY = "swift-todo:hints";
+// Where the tips already shown are remembered, in page `localStorage`; a backup keeps them too.
+export { HINTS_KEY };
 
 // The tips shown at the foot of the page, most useful first.
 const PAGE_HINTS: ReadonlyArray<THint> = ["long", "tabs"];
 
 function readSeen(): Array<THint> {
-  try {
-    const value = JSON.parse(String(localStorage.getItem(HINTS_KEY))) as unknown;
+  const value = readStored(localStorage, HINTS_KEY);
 
-    return Array.isArray(value) ? value.filter((hint): hint is THint => ["long", "tabs", "menu"].includes(hint as string)) : [];
-  }
-  catch {
-    return [];
-  }
+  return Array.isArray(value) ? value.filter((hint): hint is THint => ["long", "tabs", "menu"].includes(hint as string)) : [];
 }
 
 /** The tips: which were shown, which would help now, and the one to show. */

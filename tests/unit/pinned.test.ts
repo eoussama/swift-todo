@@ -6,7 +6,7 @@ import { DEFAULT_PREFS } from "~/lib/prefs/prefs";
 import { decodeTodo, encodeTodo } from "~/lib/todos/model";
 import { moveAnchor, pinnedFirst } from "~/lib/todos/view";
 
-import { createDevice } from "./helpers";
+import { BACKUP_EXTRAS, createDevice } from "./helpers";
 
 
 
@@ -25,7 +25,7 @@ describe("pinned to-dos", () => {
 
   it("stay pinned through a backup", () => {
     const todo = decodeTodo("a1", encodeTodo({ text: "Call mom", done: false, position: "a0", createdAt: 1, updatedAt: 2, pinned: true }), "sync");
-    const backup = toBackup({ todos: [todo], lists: [], prefs: DEFAULT_PREFS }, new Date());
+    const backup = toBackup({ ...BACKUP_EXTRAS, todos: [todo], lists: [], prefs: DEFAULT_PREFS }, new Date());
 
     expect(backup.todos[0]?.pinned).toBe(true);
     expect(parseBackup(JSON.stringify(backup)).data.todos[0]?.pinned).toBe(true);

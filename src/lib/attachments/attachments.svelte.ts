@@ -9,6 +9,15 @@ import { attachmentName, AttachmentRepository, createAttachmentId, planAttach } 
 /** A file to attach: a `File`, or anything shaped like one. */
 export type TFileLike = Pick<File, "name" | "type" | "size" | "arrayBuffer">;
 
+/** What became of attachments put back from a backup. */
+export type TRestored = {
+  restored: number;
+  /** Past the limits on this device. */
+  full: number;
+  /** Not stored: storage turned off, or failing. */
+  failed: number;
+};
+
 /**
  * The attachments on this device, for the UI. Changes go to IndexedDB and
  * show here right away.
@@ -88,6 +97,68 @@ export class AttachmentStore {
     this.items = [...this.items, ...entries.map(entry => entry.attachment)];
 
     return refused;
+  }
+
+  /**
+   * Puts back attachments from a backup, with their names and times, as many
+   * as the limits allow, each on its own: one that can't be stored doesn't
+   * take the others with it. One already here is left as it is.
+   *
+   * @param entries The attachments, each with its file's bytes, in order.
+   * @returns How many were put back, how many didn't fit, and how many couldn't be stored.
+   */
+  async restore(entries: ReadonlyArray<{ attachment: TAttachment; data: ArrayBuffer }>): Promise<TRestored> {
+    const result: TRestored = { restored: 0, full: 0, failed: 0 };
+
+    for (const entry of entries) {
+      const { attachment } = entry;
+
+      if (this.items.some(item => item.id === attachment.id)) {
+        continue;
+      }
+
+      if (planAttach(this.items, attachment.todo, [attachment]).accepted.length === 0) {
+        result.full++;
+        continue;
+      }
+
+      const [error] = await tryCatch(async () => this.repository.put([entry]));
+
+      if (error === null) {
+        this.items = [...this.items, attachment].sort((a, b) => a.addedAt - b.addedAt);
+        result.restored++;
+      }
+      else {
+        result.failed++;
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * Moves attachments to other to-dos, as when a backup brings back a to-do
+   * under a new ID, whose files are already here on the copy it replaced.
+   *
+   * @param moves Each attachment's ID, with the to-do it goes to.
+   * @returns Whether they were moved.
+   */
+  async relink(moves: ReadonlyArray<{ id: string; todo: string }>): Promise<boolean> {
+    if (moves.length === 0) {
+      return true;
+    }
+
+    const [error] = await tryCatch(async () => this.repository.relink(moves));
+
+    if (error === null) {
+      this.items = this.items.map((item) => {
+        const move = moves.find(entry => entry.id === item.id);
+
+        return move === undefined ? item : { ...item, todo: move.todo };
+      });
+    }
+
+    return error === null;
   }
 
   /**

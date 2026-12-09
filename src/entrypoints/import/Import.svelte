@@ -10,10 +10,14 @@
   import { toast } from "@/lib/toast";
   import { createTodoRepository } from "@/lib/todos/sync-repository";
   import { TodoStore } from "@/lib/todos/todos.svelte";
+  import { createUiState } from "@/lib/ui-state";
 
 
 
-  const store = new TodoStore(createTodoRepository());
+  const store = new TodoStore(createTodoRepository(), {
+    // The popup's UI state, so the open tab a backup brings back is the one the popup opens on.
+    ui: createUiState(),
+  });
 
   const appearance = useAppearance(store);
 

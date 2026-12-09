@@ -1,6 +1,8 @@
 import type { TPrefs } from "../prefs/prefs";
-import type { TList } from "../todos/lists";
-import type { TTodo } from "../todos/model";
+import type { TList, TListState } from "../todos/lists";
+import type { TTodo, TTrashedTodo } from "../todos/model";
+import type { TDeviceSettings } from "./device";
+import type { TBackupAttachment } from "./files";
 
 import { formatRule } from "../time/format";
 import { listLabel } from "../todos/lists";
@@ -12,7 +14,8 @@ import { listOf } from "../todos/view";
 
 /** Identifies a Swift TODO backup file. */
 export const BACKUP_APP = "swift-todo";
-export const BACKUP_VERSION = 1;
+/** 2 adds the trash, lists put away, the device's own settings and attached files; 1 still imports. */
+export const BACKUP_VERSION = 2;
 
 export type TBackupTodo = {
   id: string;
@@ -33,52 +36,77 @@ export type TBackupTodo = {
   /** In progress, or at a stage of one's own (see `todos/status.ts`). */
   stage: string | null;
   keepOnDevice: boolean;
+  /** Kept on the device with its list, rather than by hand. */
+  keptWithList: boolean;
 };
 
 export type TBackup = {
   app: typeof BACKUP_APP;
   version: typeof BACKUP_VERSION;
   exportedAt: string;
-  lists: Array<{ id: string; name: string; emoji: string | null }>;
+  lists: Array<{ id: string; name: string; emoji: string | null; state?: TListState }>;
   todos: Array<TBackupTodo>;
+  /** Deleted to-dos, still in the trash. */
+  trash: Array<TBackupTodo & { deletedAt: number }>;
   prefs: TPrefs;
+  /** How the device the backup was made on shows things. */
+  device: TDeviceSettings;
+  /** The files attached to the to-dos, on that device. */
+  attachments: Array<TBackupAttachment>;
 };
 
+/** Everything a backup holds. */
+export type TBackupData = {
+  todos: ReadonlyArray<TTodo>;
+  trash: ReadonlyArray<TTrashedTodo>;
+  lists: ReadonlyArray<TList>;
+  prefs: TPrefs;
+  device: TDeviceSettings;
+  attachments: ReadonlyArray<TBackupAttachment>;
+};
+
+function backupTodo(todo: TTodo): TBackupTodo {
+  return {
+    id: todo.id,
+    text: todo.text,
+    done: todo.done,
+    position: todo.position,
+    createdAt: todo.createdAt,
+    updatedAt: todo.updatedAt,
+    list: todo.list,
+    due: todo.due,
+    repeat: todo.repeat,
+    source: todo.source,
+    today: todo.today,
+    history: todo.history,
+    hidden: todo.hidden,
+    pinned: todo.pinned,
+    stage: todo.stage,
+    keepOnDevice: todo.keepOnDevice,
+    keptWithList: todo.keptWithList === true,
+  };
+}
+
 /**
- * Builds a full backup: lists, every to-do with all its details, and settings.
+ * Builds a full backup: lists (put away or not), every to-do with all its
+ * details, the trash, settings, how this device shows things, and the files
+ * attached on it, so importing it brings everything back as it was.
  *
- * @param data The to-dos, lists and settings.
- * @param data.todos Every to-do.
- * @param data.lists The lists.
- * @param data.prefs The settings.
+ * @param data Everything to back up.
  * @param now When the backup is made.
  * @returns The backup, ready for `JSON.stringify`.
  */
-export function toBackup(data: { todos: ReadonlyArray<TTodo>; lists: ReadonlyArray<TList>; prefs: TPrefs }, now: Date): TBackup {
+export function toBackup(data: TBackupData, now: Date): TBackup {
   return {
     app: BACKUP_APP,
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
-    lists: data.lists.map(list => ({ id: list.id, name: list.name, emoji: list.emoji })),
-    todos: data.todos.map(todo => ({
-      id: todo.id,
-      text: todo.text,
-      done: todo.done,
-      position: todo.position,
-      createdAt: todo.createdAt,
-      updatedAt: todo.updatedAt,
-      list: todo.list,
-      due: todo.due,
-      repeat: todo.repeat,
-      source: todo.source,
-      today: todo.today,
-      history: todo.history,
-      hidden: todo.hidden,
-      pinned: todo.pinned,
-      stage: todo.stage,
-      keepOnDevice: todo.keepOnDevice,
-    })),
+    lists: data.lists.map(list => ({ id: list.id, name: list.name, emoji: list.emoji, ...(list.state === undefined ? {} : { state: list.state }) })),
+    todos: data.todos.map(backupTodo),
+    trash: data.trash.map(todo => ({ ...backupTodo(todo), deletedAt: todo.deletedAt })),
     prefs: data.prefs,
+    device: data.device,
+    attachments: [...data.attachments],
   };
 }
 

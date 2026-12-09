@@ -13,19 +13,9 @@ import { ACCENTS, DEFAULT_PREFS } from "~/lib/prefs/prefs";
 
 import { flush, reactive, withEffects } from "./effects.svelte";
 
+import { memoryStorage } from "./helpers";
 
 
-function memoryStorage(initial: Record<string, string> = {}) {
-  const data = new Map(Object.entries(initial));
-
-  return {
-    data,
-    getItem: (key: string) => data.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      data.set(key, value);
-    },
-  };
-}
 
 describe("accent colors", () => {
   const css = readFileSync(resolve(import.meta.dirname, "../../src/assets/skins/accents.css"), "utf8");

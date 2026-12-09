@@ -18,6 +18,7 @@
   import { ConfirmTwice } from "@/lib/components/confirm.svelte";
   import { Button } from "@/lib/components/ui/button";
 
+  import { readFold, saveFold } from "@/lib/export/device";
   import { toDateString } from "@/lib/time/date";
   import { sortTodos } from "@/lib/todos/sort";
   import { statusOf } from "@/lib/todos/status";
@@ -56,10 +57,6 @@
   const { store, onremove, onclear, onexitup, onschedule, onrepeat, onview, oneditfull, onlink, onrescheduled, now }: Props = $props();
 
   const FLIP_MS = 150;
-  const COLLAPSED_KEY = "swift-todo:done-collapsed";
-  const TODO_FOLDED_KEY = "swift-todo:todo-collapsed";
-  const DOING_FOLDED_KEY = "swift-todo:doing-collapsed";
-  const TRASH_FOLDED_KEY = "swift-todo:trash-folded";
 
   // To do and in progress follow the store, except during a drag: the drag library owns
   // its section then, and swapping it out underneath (say, when a sync write lands) breaks it.
@@ -68,12 +65,12 @@
   let active = $state(0);
   let announcement = $state("");
   let container = $state<HTMLElement | null>(null);
-  // Each section folds away from its title, remembered on this device.
-  let collapsed = $state(readFolded(COLLAPSED_KEY, false));
-  let todoFolded = $state(readFolded(TODO_FOLDED_KEY, false));
-  let doingFolded = $state(readFolded(DOING_FOLDED_KEY, false));
-  // The trash starts folded: it's there when needed, out of the way otherwise.
-  let trashFolded = $state(readFolded(TRASH_FOLDED_KEY, true));
+  // Each section folds away from its title, remembered on this device (a UI preference, in plain
+  // localStorage). The trash starts folded: it's there when needed, out of the way otherwise.
+  let collapsed = $state(readFold(localStorage, "done"));
+  let todoFolded = $state(readFold(localStorage, "todo"));
+  let doingFolded = $state(readFold(localStorage, "doing"));
+  let trashFolded = $state(readFold(localStorage, "trash"));
   // Emptying the trash is permanent, so it takes a second click within a few seconds.
   const emptying = new ConfirmTwice();
 
@@ -114,43 +111,24 @@
     }
   });
 
-  // Folded sections are a UI preference for this device only, so plain localStorage is enough.
-  function readFolded(key: string, fallback: boolean): boolean {
-    try {
-      const value = localStorage.getItem(key);
-
-      return value === null ? fallback : value === "1";
-    }
-    catch {
-      return fallback;
-    }
-  }
-
-  function saveFolded(key: string, folded: boolean): void {
-    try {
-      localStorage.setItem(key, folded ? "1" : "0");
-    }
-    catch {}
-  }
-
   function toggleCollapsed(): void {
     collapsed = !collapsed;
-    saveFolded(COLLAPSED_KEY, collapsed);
+    saveFold(localStorage, "done", collapsed);
   }
 
   function toggleTodo(): void {
     todoFolded = !todoFolded;
-    saveFolded(TODO_FOLDED_KEY, todoFolded);
+    saveFold(localStorage, "todo", todoFolded);
   }
 
   function toggleDoing(): void {
     doingFolded = !doingFolded;
-    saveFolded(DOING_FOLDED_KEY, doingFolded);
+    saveFold(localStorage, "doing", doingFolded);
   }
 
   function toggleTrash(): void {
     trashFolded = !trashFolded;
-    saveFolded(TRASH_FOLDED_KEY, trashFolded);
+    saveFold(localStorage, "trash", trashFolded);
   }
 
   async function emptyTrash(): Promise<void> {

@@ -5,7 +5,7 @@ import { BACKUP_APP, BACKUP_VERSION, toBackup } from "~/lib/export/formats";
 import { DEFAULT_PREFS } from "~/lib/prefs/prefs";
 import { decodeTodo, encodeTodo, shownText } from "~/lib/todos/model";
 
-import { createDevice } from "./helpers";
+import { BACKUP_EXTRAS, createDevice } from "./helpers";
 
 
 
@@ -35,7 +35,7 @@ describe("hidden to-dos", () => {
 
   it("stay hidden through a backup", () => {
     const todo = decodeTodo("a1", encodeTodo({ text: "PIN 1234", done: false, position: "a0", createdAt: 1, updatedAt: 2, hidden: true }), "sync");
-    const backup = toBackup({ todos: [todo], lists: [], prefs: DEFAULT_PREFS }, new Date());
+    const backup = toBackup({ ...BACKUP_EXTRAS, todos: [todo], lists: [], prefs: DEFAULT_PREFS }, new Date());
 
     expect(backup.todos[0]?.hidden).toBe(true);
     expect(parseBackup(JSON.stringify(backup)).data.todos[0]?.hidden).toBe(true);

@@ -142,3 +142,55 @@ export function parseStages(value: unknown): Array<TStage> {
 export function stagesUnder(stages: ReadonlyArray<TStage>, status: TStatus): Array<TStage> {
   return stages.filter(stage => stage.status === status);
 }
+
+/**
+ * Adds a backup's stages of one's own to the ones here. One with the same ID,
+ * or the same name under the same status, is the same stage; the rest come
+ * after, as long as there's room under their status.
+ *
+ * @param own The stages here.
+ * @param theirs The backup's.
+ * @returns The stages, and what each of the backup's that isn't here under its own ID became: a stage here, or `null` when there was no room.
+ */
+export function mergeStages(own: ReadonlyArray<TStage>, theirs: ReadonlyArray<TStage>): { stages: Array<TStage>; renamed: Map<string, string | null> } {
+  const stages = [...own];
+  const renamed = new Map<string, string | null>();
+
+  for (const stage of theirs) {
+    const same = stages.find(mine => mine.id === stage.id || (mine.status === stage.status && mine.name.toLocaleLowerCase() === stage.name.toLocaleLowerCase()));
+
+    if (same !== undefined) {
+      if (same.id !== stage.id) {
+        renamed.set(stage.id, same.id);
+      }
+    }
+    else if (stagesUnder(stages, stage.status).length < MAX_STAGES_PER_STATUS) {
+      stages.push(stage);
+    }
+    else {
+      renamed.set(stage.id, null);
+    }
+  }
+
+  return { stages, renamed };
+}
+
+/**
+ * Points a to-do's stage at the stage it became (see {@link mergeStages}); one
+ * that found no room leaves the to-do at its status, at no stage.
+ *
+ * @param value The stored stage.
+ * @param renamed What the stages became.
+ * @returns The stage to store.
+ */
+export function renameStage(value: string | null, renamed: ReadonlyMap<string, string | null>): string | null {
+  const parsed = parseValue(value);
+
+  if (parsed?.id == null || !renamed.has(parsed.id)) {
+    return value;
+  }
+
+  const id = renamed.get(parsed.id)!;
+
+  return id === null ? statusFields(parsed.status).stage : `${parsed.status}:${id}`;
+}

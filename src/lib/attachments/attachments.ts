@@ -240,6 +240,30 @@ export class AttachmentRepository {
   }
 
   /**
+   * Moves attachments to other to-dos, files and all.
+   *
+   * @param moves Each attachment's ID, with the to-do it goes to.
+   * @returns Once moved.
+   */
+  async relink(moves: ReadonlyArray<{ id: string; todo: string }>): Promise<void> {
+    const db = await this.open();
+    const transaction = db.transaction(META, "readwrite");
+    const store = transaction.objectStore(META);
+
+    for (const { id, todo } of moves) {
+      const request = store.get(id) as IDBRequest<TAttachment | undefined>;
+
+      request.addEventListener("success", () => {
+        if (request.result !== undefined) {
+          store.put({ ...request.result, todo });
+        }
+      });
+    }
+
+    await committed(transaction);
+  }
+
+  /**
    * Deletes attachments, with their files.
    *
    * @param ids Their IDs.
