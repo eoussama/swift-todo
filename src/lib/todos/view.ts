@@ -102,6 +102,10 @@ export function filterTodos(todos: ReadonlyArray<TTodo>, options: TViewOptions):
   });
 }
 
+/** Text folded for searching, by text: each to-do's is folded once, not again at every key. */
+const folded = new Map<string, string>();
+const FOLDED_LIMIT = 5000;
+
 /**
  * Folds text for searching: lower case, without accents, so "cafe" finds "Café".
  *
@@ -109,7 +113,19 @@ export function filterTodos(todos: ReadonlyArray<TTodo>, options: TViewOptions):
  * @returns The folded text.
  */
 function fold(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+  let result = folded.get(text);
+
+  if (result === undefined) {
+    // Kept to a size: past it, the to-dos edited since start over.
+    if (folded.size >= FOLDED_LIMIT) {
+      folded.clear();
+    }
+
+    result = text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+    folded.set(text, result);
+  }
+
+  return result;
 }
 
 /**
@@ -129,9 +145,13 @@ export function searchTodos<T extends Pick<TTodo, "text" | "hidden" | "source">>
   }
 
   return todos.filter((todo) => {
+    if (todo.hidden) {
+      return false;
+    }
+
     const haystack = fold([todo.text, todo.source?.title ?? "", todo.source?.url ?? ""].join("\n"));
 
-    return !todo.hidden && words.every(word => haystack.includes(word));
+    return words.every(word => haystack.includes(word));
   });
 }
 

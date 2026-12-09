@@ -523,7 +523,8 @@
     }
 
     // Ctrl+F (Cmd+F) searches the to-dos, even while typing one; again, it selects the search to change it.
-    if (mod && event.key.toLowerCase() === "f" && !event.shiftKey && document.querySelector("[role=dialog]") === null && input !== null) {
+    // (By the key's place too, for keyboards that don't type Latin letters.)
+    if (mod && (event.key.toLowerCase() === "f" || event.code === "KeyF") && !event.shiftKey && document.querySelector("[role=dialog]") === null && input !== null) {
       event.preventDefault();
       void input.search();
 

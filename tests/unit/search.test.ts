@@ -30,6 +30,13 @@ describe("searchTodos", () => {
     expect(found(searchTodos(todos, "#home"))).toEqual(["Buy milk #home"]);
   });
 
+  it("keeps the text folded for searching to a size, still finding once it starts over", () => {
+    const many = Array.from({ length: 5001 }, (_, i) => ({ text: `Item ${i}`, hidden: false, source: null }));
+
+    expect(found(searchTodos(many, "item 5000"))).toEqual(["Item 5000"]);
+    expect(found(searchTodos(many, "item 4999"))).toEqual(["Item 4999"]);
+  });
+
   it("never finds a hidden to-do by its text, and leaves the list alone for a blank search", () => {
     expect(found(searchTodos(todos, "hunter2"))).toEqual([]);
     expect(found(searchTodos(todos, "wifi"))).toEqual([]);

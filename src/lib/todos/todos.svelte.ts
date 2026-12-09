@@ -10,6 +10,7 @@ import { tryCatch } from "@eoussama/core";
 
 import { DEFAULT_PREFS } from "../prefs/prefs";
 import { anchorRule } from "../time/recur";
+import { same } from "../values";
 import { completeTodo } from "./complete";
 import { TodoError } from "./errors";
 import { DEFAULT_SYNC_LIMITS } from "./limits";
@@ -90,12 +91,14 @@ export class TodoStore {
     isToday: this.options.isToday,
   }));
 
+  /** Whether something is searched for. */
+  readonly searched = $derived(this.query.trim() !== "");
   /** The to-dos of the current list and tag that the search finds: the list shows these. */
   readonly found = $derived(searchTodos(this.visible, this.query));
+  // Every list's to-dos with the tag, apart from the search, so typing doesn't filter them again.
+  readonly #everywhere = $derived(filterTodos(this.todos, { filter: "all", tag: this.tagFilter, lists: this.lists }));
   /** How many more the search finds in the other lists. */
-  readonly foundElsewhere = $derived.by(() => (this.query.trim() === "" || this.activeFilter === "all"
-    ? 0
-    : searchTodos(filterTodos(this.todos, { filter: "all", tag: this.tagFilter, lists: this.lists }), this.query).length - this.found.length));
+  readonly foundElsewhere = $derived(!this.searched || this.activeFilter === "all" ? 0 : searchTodos(this.#everywhere, this.query).length - this.found.length);
 
   /** How the current list is sorted. */
   readonly sort = $derived(this.sortOf(this.activeFilter));
@@ -666,7 +669,7 @@ export class TodoStore {
   async setSectionOrder(order: ReadonlyArray<TStatus>): Promise<void> {
     const sections = parseSectionOrder(order);
 
-    if (sections.join(" ") !== this.prefs.sections.join(" ")) {
+    if (!same(sections, this.prefs.sections)) {
       await this.savePrefs({ sections });
     }
   }
