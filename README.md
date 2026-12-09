@@ -18,10 +18,11 @@
 Swift TODO is a browser extension for jotting down things to do on the fly. Click the toolbar icon (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>), type, press <kbd>Enter</kbd>, and get back to what you were doing. You can change that shortcut in `chrome://extensions/shortcuts`, `edge://extensions/shortcuts`, or in Firefox under *Add-ons and themes* → ⚙ → *Manage Extension Shortcuts*.
 
 - Add, edit, check off, reorder and delete to-dos, with undo.
-- To do, in progress and done, each in its own section, with stages of your own under each.
+- To do, in progress and done, each in its own section, in the order you drag them into, with stages of your own under each.
+- Search the to-dos as you type, from the pencil beside the input or with <kbd>Ctrl</kbd>+<kbd>F</kbd>.
 - Sort each list by hand, by newest or oldest, by due date, or A to Z.
 - Attach files and screenshots by pasting or dropping them on a to-do, kept on the device.
-- Sort them into lists, and tag them with `#words`. Drag the lists' tabs into order, hide or archive a list, or keep one on this device only.
+- Sort them into lists, and tag them with `#words`, suggested as you type. Drag the lists' tabs into order, hide or archive a list, or keep one on this device only.
 - Give them dates and repeats by typing naturally ("call Sam tomorrow 3pm", "water plants every 3 days"), with optional reminders and a toolbar badge for what's due.
 - A Today view, and a focus mode with a timer, one to-do at a time.
 - Add selected text from any page with a right-click, linked back to the page.

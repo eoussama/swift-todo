@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Already there?** While a to-do is being written, a note under the input says when an open to-do with the same text is already on this list, or in which list it is. It can still be added.
 - A tab's tooltip says how many to-dos are left there, in the app's own tooltip.
 - **Sort by when done**: "Recently done", under a tab's Sort by, puts the done to-dos most recently checked off first. A to-do notes when it's checked off from now on; one done before goes by when it last changed.
+- **Search**: the pencil beside the input (or <kbd>Ctrl</kbd>+<kbd>F</kbd>) turns it into a search of the list on show. To-dos with every word typed in their text, or in the page they came from, show as it's typed, in any case and without the accents. <kbd>Enter</kbd> or <kbd>↓</kbd> goes to them; <kbd>Esc</kbd> clears the search, then goes back to writing, where the to-do being written is still there. When other lists hold more, a button searches them all. A hidden to-do is never found by its text.
+- **Put the sections in your order**: drag To do, In progress or Done by its title to put it elsewhere, In progress first, say, or move it with <kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> on its title. While one is dragged, they all fold to their titles, and open again as they were once it's dropped. The order is kept on every device, and in backups.
+- **Tags as you type**: typing `#` brings up the tags in use, narrowing as more is typed, wherever a to-do is written: the input, a to-do edited in place or in full, and the search. The arrow keys choose one, <kbd>Tab</kbd> (the first, until the arrows move) or <kbd>Enter</kbd> (once chosen) takes it, and <kbd>Esc</kbd> closes them.
 
 ### Changed
 

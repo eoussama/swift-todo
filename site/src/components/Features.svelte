@@ -13,8 +13,8 @@
 
 
   const NOTES = [
-    { icon: TagsIcon, color: "yellow", title: "Lists and #tags", text: "Tabs for Work, Home, anything, each with an emoji. Tag with #words, and click a tag to see only those." },
-    { icon: CircleDashedIcon, color: "lilac", title: "To do, doing, done", text: "Each in its own section, folding away. Press I to start one, add stages of your own like Review, and sort any list by date, name or age." },
+    { icon: TagsIcon, color: "yellow", title: "Lists and #tags", text: "Tabs for Work, Home, anything, each with an emoji. Tag with #words, suggested as you type, click a tag to see only those, or search everything." },
+    { icon: CircleDashedIcon, color: "lilac", title: "To do, doing, done", text: "Each in its own section, folding away, in the order you drag them into. Press I to start one, add stages of your own like Review, and sort any list by date, name or age." },
     { icon: PaperclipIcon, color: "blue", title: "Files and screenshots", text: "Paste a screenshot onto a to-do, or drop files on it. They stay on your device, never synced." },
     { icon: CalendarClockIcon, color: "mint", title: "Dates and repeats", text: "Every weekday at 9, every 3 days, every month. Check one off and it moves to its next date." },
     { icon: BellIcon, color: "pink", title: "Reminders", text: "A notification when something's due, a daily summary, and a toolbar badge counting what's left. All optional." },
