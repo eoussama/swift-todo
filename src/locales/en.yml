@@ -92,6 +92,7 @@ lists:
     oldest: Oldest first
     due: Due date
     alpha: A to Z
+    done: Recently done
     sorted: "Sorted: $1"
   completed:
     0: Nothing left to check off

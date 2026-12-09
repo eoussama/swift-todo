@@ -475,6 +475,25 @@ test.describe("sorting", () => {
     await popup.getByRole("menuitemradio", { name: "Due date" }).click();
     await expect.poll(async () => listedTexts(popup)).toEqual(["Rent", "Dentist", "Someday"]);
   });
+
+  test("sorts the done ones by when they were done, the most recent first", async ({ popup }) => {
+    await addTodos(popup, "First", "Second", "Third");
+
+    for (const text of ["Second", "First", "Third"]) {
+      await row(popup, text).getByRole("checkbox").click();
+      await expect(popup.getByRole("button", { name: /^Done · / })).toContainText(String(["Second", "First", "Third"].indexOf(text) + 1));
+    }
+
+    // By hand, the done ones keep their places.
+    await expect.poll(async () => listedTexts(popup)).toEqual(["First", "Second", "Third"]);
+
+    // The open tab, clicked again, opens its menu.
+    await popup.getByRole("tab", { name: "All" }).click();
+    await popup.getByRole("menuitem", { name: "Sort by" }).click();
+    await popup.getByRole("menuitemradio", { name: "Recently done" }).click();
+    await expect.poll(async () => listedTexts(popup)).toEqual(["Third", "First", "Second"]);
+    await expect(popup.getByRole("tab", { name: "All" })).toHaveAccessibleName(/Sorted: Recently done/);
+  });
 });
 
 test.describe("lists put away", () => {

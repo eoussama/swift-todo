@@ -310,6 +310,8 @@ export class SyncTodoRepository implements TTodoRepository {
         hidden: patch.hidden ?? todo.hidden,
         pinned: patch.pinned ?? todo.pinned,
         stage: patch.stage === undefined ? todo.stage : patch.stage,
+        // Checked off, it notes when (for sorting by it); unchecked, it forgets. Given, as by undo, it's that.
+        doneAt: patch.doneAt !== undefined ? patch.doneAt : (patch.done ?? todo.done) === todo.done ? todo.doneAt : patch.done === true ? this.now() : null,
         // A link set by hand goes through the same checks as one from a page.
         source: patch.source === undefined ? todo.source : patch.source === null ? null : sanitizeSource(patch.source.url, patch.source.title),
       };

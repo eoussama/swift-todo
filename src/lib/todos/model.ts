@@ -38,6 +38,8 @@ export type TTodoFields = {
    * `status.ts`); `null` for plainly to do, or done.
    */
   stage: string | null;
+  /** When it was checked off, in milliseconds; `null` while it isn't (or when it was done before this was noted). */
+  doneAt: number | null;
 };
 
 export type TTodo = TTodoFields & {
@@ -106,10 +108,12 @@ export type TTodoRecord = {
   n?: 1;
   /** Stage (see `status.ts`) */
   g?: string;
+  /** Done at (ms) */
+  f?: number;
 };
 
 /** Record fields this version understands; anything else is kept in `extra`. */
-const KNOWN_FIELDS = new Set(["t", "d", "p", "c", "u", "k", "j", "l", "w", "r", "s", "y", "h", "v", "n", "g", "x"]);
+const KNOWN_FIELDS = new Set(["t", "d", "p", "c", "u", "k", "j", "l", "w", "r", "s", "y", "h", "v", "n", "g", "f", "x"]);
 
 const DUE_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?:T(?:[01]\d|2[0-3]):[0-5]\d)?$/;
 const DATE_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -130,6 +134,7 @@ export const EMPTY_FIELDS: Readonly<TTodoFields> = Object.freeze({
   hidden: false,
   pinned: false,
   stage: null,
+  doneAt: null,
 });
 
 /**
@@ -402,6 +407,10 @@ export function encodeTodo(todo: TEncodable): TTodoRecord {
     record.g = todo.stage;
   }
 
+  if (todo.doneAt != null) {
+    record.f = todo.doneAt;
+  }
+
   return record;
 }
 
@@ -427,6 +436,7 @@ export function decodeFields(record: TTodoRecord): TTodoFields {
     hidden: record.v === 1,
     pinned: record.n === 1,
     stage: isStageValue(record.g) ? record.g : null,
+    doneAt: typeof record.f === "number" && Number.isFinite(record.f) && record.f > 0 ? record.f : null,
   };
 }
 

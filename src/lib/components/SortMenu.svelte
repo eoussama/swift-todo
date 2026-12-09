@@ -3,6 +3,7 @@
 
   import ArrowDownAZIcon from "@lucide/svelte/icons/arrow-down-a-z";
   import CalendarIcon from "@lucide/svelte/icons/calendar";
+  import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
   import ClockArrowDownIcon from "@lucide/svelte/icons/clock-arrow-down";
   import ClockArrowUpIcon from "@lucide/svelte/icons/clock-arrow-up";
   import GripVerticalIcon from "@lucide/svelte/icons/grip-vertical";
@@ -16,6 +17,7 @@
     oldest: ClockArrowUpIcon,
     due: CalendarIcon,
     alpha: ArrowDownAZIcon,
+    done: CircleCheckIcon,
   } as const satisfies Record<TSort, unknown>;
 
   /**
@@ -31,6 +33,7 @@
       oldest: () => i18n.t("lists.sort.oldest"),
       due: () => i18n.t("lists.sort.due"),
       alpha: () => i18n.t("lists.sort.alpha"),
+      done: () => i18n.t("lists.sort.done"),
     }[sort]();
   }
 </script>

@@ -39,6 +39,7 @@ function todo(overrides: Partial<TTodo> = {}): TTodo {
     hidden: false,
     pinned: false,
     stage: null,
+    doneAt: null,
     extra: {},
     ...overrides,
   };

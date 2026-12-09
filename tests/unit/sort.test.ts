@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SUB_GRACE_MS, SubMenu } from "~/lib/components/sub-menu.svelte";
+import { parseBackup } from "~/lib/export/backup";
+import { BACKUP_APP } from "~/lib/export/formats";
 import { DEFAULT_PREFS, mergePrefs, parsePrefs } from "~/lib/prefs/prefs";
+import { decodeFields } from "~/lib/todos/model";
 import { DEFAULT_SORT, parseSorts, SORTS, sortTodos, withSort } from "~/lib/todos/sort";
 import { TodoStore } from "~/lib/todos/todos.svelte";
 
@@ -9,9 +12,9 @@ import { createDevice } from "./helpers";
 
 
 
-type TItem = { id: string; text: string; createdAt: number; due: string | null };
+type TItem = { id: string; text: string; createdAt: number; due: string | null; done: boolean; doneAt: number | null; updatedAt: number };
 
-const item = (id: string, text: string, createdAt: number, due: string | null = null): TItem => ({ id, text, createdAt, due });
+const item = (id: string, text: string, createdAt: number, due: string | null = null): TItem => ({ id, text, createdAt, due, done: false, doneAt: null, updatedAt: createdAt });
 const ids = (todos: ReadonlyArray<TItem>): Array<string> => todos.map(todo => todo.id);
 
 describe("sortTodos", () => {
@@ -45,6 +48,17 @@ describe("sortTodos", () => {
 
   it("sorts by name, ignoring case and reading numbers as numbers", () => {
     expect(ids(sortTodos(todos, "alpha"))).toEqual(["b", "a", "d", "c"]);
+  });
+
+  it("sorts by when they were done, most recently first, then the open ones in their order", () => {
+    const done = (id: string, doneAt: number | null, updatedAt = 0): TItem => ({ ...item(id, id, 1), done: true, doneAt, updatedAt });
+
+    // One done before the date was noted goes by its last change.
+    expect(ids(sortTodos([item("open1", "", 1), done("first", 100), item("open2", "", 2), done("last", 300), done("before", null, 200)], "done"))).toEqual(["last", "before", "first", "open1", "open2"]);
+    expect(ids(sortTodos([done("x", 5), done("y", 5)], "done"))).toEqual(["x", "y"]);
+    // Whichever way round they come.
+    expect(ids(sortTodos([done("d", 1), item("o", "", 1)], "done"))).toEqual(["d", "o"]);
+    expect(ids(sortTodos([item("o", "", 1), done("d", 1)], "done"))).toEqual(["d", "o"]);
   });
 
   it("leaves what it's given alone", () => {
@@ -217,5 +231,50 @@ describe("todoStore sorts", () => {
 
     await store.setSort("today", "due");
     expect(store.prefs.sorts).toEqual({ today: "due" });
+  });
+});
+
+describe("done date", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("notes when a to-do is checked off, keeps it while it stays done, and forgets it once unchecked", async () => {
+    const device = createDevice();
+    const repository = device.repository;
+    const todo = await repository.add("Ship it");
+    const of = async () => (await repository.load()).todos[0]!;
+
+    expect((await of()).doneAt).toBeNull();
+
+    device.clock.now = 2_000_000;
+    await repository.update(todo.id, { done: true });
+    expect((await of()).doneAt).toBe(2_000_000);
+    expect(device.sync.data.get(`t:${todo.id}`) ?? (device.local.data.get("outbox") as Record<string, { record: unknown }>)[todo.id]!.record).toMatchObject({ f: 2_000_000 });
+
+    // Edited while done, it keeps when it was done.
+    device.clock.now = 3_000_000;
+    await repository.update(todo.id, { text: "Ship it today" });
+    expect((await of()).doneAt).toBe(2_000_000);
+
+    await repository.update(todo.id, { done: false });
+    expect((await of()).doneAt).toBeNull();
+
+    // Given, as by undo, it's that.
+    await repository.update(todo.id, { done: true, doneAt: 1_500_000 });
+    expect((await of()).doneAt).toBe(1_500_000);
+  });
+
+  it("reads a malformed done date as none, and keeps it in a backup", () => {
+    expect(decodeFields({ t: "x", d: 1, p: "a0", c: 1, u: 1, f: "soon" } as never).doneAt).toBeNull();
+    expect(decodeFields({ t: "x", d: 1, p: "a0", c: 1, u: 1, f: -5 } as never).doneAt).toBeNull();
+
+    const preview = parseBackup(JSON.stringify({ app: BACKUP_APP, version: 2, todos: [{ id: "a1", text: "Done", position: "a0", done: true, doneAt: 1_234 }] }));
+
+    expect(preview.data.todos[0]?.doneAt).toBe(1_234);
   });
 });

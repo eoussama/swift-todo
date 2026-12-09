@@ -8,9 +8,9 @@ import { isOneOf } from "../values";
 
 /**
  * How a list's to-dos are ordered: by hand (dragged into place), by when they
- * were added, by due date, or by name.
+ * were added, by due date, by name, or by when they were done.
  */
-export const SORTS = ["manual", "newest", "oldest", "due", "alpha"] as const;
+export const SORTS = ["manual", "newest", "oldest", "due", "alpha", "done"] as const;
 export type TSort = (typeof SORTS)[number];
 
 /** By hand: new to-dos go to the end, and dragging puts them anywhere. */
@@ -65,7 +65,12 @@ export function withSort(sorts: TSorts, id: string, sort: TSort, keep: (id: stri
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-type TSortable = Pick<TTodo, "text" | "createdAt" | "due">;
+type TSortable = Pick<TTodo, "text" | "createdAt" | "due" | "done" | "doneAt" | "updatedAt">;
+
+// When a to-do was done: as noted, or, done before that was noted, its last change; `null` while open.
+function doneTime(todo: TSortable): number | null {
+  return todo.done ? todo.doneAt ?? todo.updatedAt : null;
+}
 
 // Each compares two to-dos; ties keep the order they came in (by hand), as sorting is stable.
 const COMPARE: Record<Exclude<TSort, "manual">, (a: TSortable, b: TSortable) => number> = {
@@ -74,6 +79,12 @@ const COMPARE: Record<Exclude<TSort, "manual">, (a: TSortable, b: TSortable) => 
   // Soonest first, to-dos without a date last. A date alone comes before the same date with a time.
   due: (a, b) => (a.due === b.due ? 0 : a.due === null ? 1 : b.due === null ? -1 : a.due < b.due ? -1 : 1),
   alpha: (a, b) => collator.compare(a.text, b.text),
+  // The most recently done first; open ones keep their order, after them.
+  done: (a, b) => {
+    const [first, second] = [doneTime(a), doneTime(b)];
+
+    return first === second ? 0 : first === null ? 1 : second === null ? -1 : second - first;
+  },
 };
 
 /**

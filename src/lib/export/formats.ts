@@ -35,6 +35,8 @@ export type TBackupTodo = {
   pinned: boolean;
   /** In progress, or at a stage of one's own (see `todos/status.ts`). */
   stage: string | null;
+  /** When it was checked off, in milliseconds. */
+  doneAt: number | null;
   keepOnDevice: boolean;
   /** Kept on the device with its list, rather than by hand. */
   keptWithList: boolean;
@@ -82,6 +84,7 @@ function backupTodo(todo: TTodo): TBackupTodo {
     hidden: todo.hidden,
     pinned: todo.pinned,
     stage: todo.stage,
+    doneAt: todo.doneAt,
     keepOnDevice: todo.keepOnDevice,
     keptWithList: todo.keptWithList === true,
   };
