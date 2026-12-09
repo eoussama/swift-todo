@@ -385,6 +385,29 @@ test.describe("settings sections", () => {
   });
 });
 
+test.describe("settings", () => {
+  test("slide back out the way they came when closed, then go", async ({ popup }) => {
+    await popup.getByRole("button", { name: "Settings" }).click();
+
+    const settings = popup.getByRole("dialog", { name: "Settings" });
+
+    await expect(settings).toHaveAttribute("data-state", "open");
+
+    // What the panel does as it closes: still there, closed, and moving out.
+    type TClosing = { closing?: { state: string | null; animation: string } };
+
+    await settings.evaluate((element) => {
+      new MutationObserver((_, observer) => {
+        observer.disconnect();
+        (window as TClosing).closing = { state: element.getAttribute("data-state"), animation: getComputedStyle(element).animationName };
+      }).observe(element, { attributes: true, attributeFilter: ["data-state"] });
+    });
+    await popup.keyboard.press("Escape");
+    await expect.poll(async () => popup.evaluate(() => (window as TClosing).closing)).toEqual({ state: "closed", animation: "exit" });
+    await expect(settings).toHaveCount(0);
+  });
+});
+
 test.describe("sorting", () => {
   test("sorts each list its own way from its tab's menu, remembered, and drags only in the order by hand", async ({ popup, openPopup }) => {
     await popup.getByRole("button", { name: "New list" }).click();

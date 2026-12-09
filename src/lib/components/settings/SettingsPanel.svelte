@@ -40,11 +40,11 @@
   <ExternalLinkIcon class="ml-0.5 inline size-3 align-[-1px]" aria-hidden="true" /><span class="sr-only"> ({newTabLabel})</span>
 {/snippet}
 
-<!-- Settings slide in over the whole popup; Escape or the back arrow closes them. -->
+<!-- Settings slide in over the whole popup; Escape or the back arrow closes them, and they slide back out the way they came. -->
 <Dialog.Root bind:open>
   <Dialog.Portal>
     <Dialog.Content
-      class="desk fixed inset-0 z-50 flex flex-col outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-6 duration-200"
+      class="desk fixed inset-0 z-50 flex flex-col outline-none duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-right-6 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-6"
     >
       <header class="flex shrink-0 items-center gap-2 px-3 pt-3.5 pb-2">
         <Dialog.Close>
