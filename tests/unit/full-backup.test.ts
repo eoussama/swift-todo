@@ -298,24 +298,59 @@ describe("backed-up files", () => {
     expect([base64Size("aGk="), base64Size("aA=="), base64Size("aGlt"), base64Size("")]).toEqual([2, 1, 3, 0]);
   });
 
-  it("turns bytes into base64 and back without the browser's own, as older ones have to", () => {
-    type TNative = { toBase64?: unknown; fromBase64?: unknown };
-    const proto = Uint8Array.prototype as TNative;
-    const ctor = Uint8Array as TNative;
-    const saved = { toBase64: proto.toBase64, fromBase64: ctor.fromBase64 };
-    const many = new Uint8Array(70_000).map((_, index) => (index * 7) % 256);
+  // Runs `test` with the runtime's own base64 swapped for `toBase64` and `fromBase64` (none, when undefined),
+  // whichever the Node running the tests has, then puts back what it had.
+  function withNative(native: { toBase64?: unknown; fromBase64?: unknown }, test: () => void): void {
+    const proto = Uint8Array.prototype;
+    const saved = [Object.getOwnPropertyDescriptor(proto, "toBase64"), Object.getOwnPropertyDescriptor(Uint8Array, "fromBase64")] as const;
+    const swap = (target: object, key: string, value: unknown): void => {
+      Reflect.deleteProperty(target, key);
 
-    delete proto.toBase64;
-    delete ctor.fromBase64;
+      if (value !== undefined) {
+        Object.defineProperty(target, key, { value, configurable: true, writable: true });
+      }
+    };
+    const restore = (target: object, key: string, descriptor: PropertyDescriptor | undefined): void => {
+      Reflect.deleteProperty(target, key);
+
+      if (descriptor !== undefined) {
+        Object.defineProperty(target, key, descriptor);
+      }
+    };
+
+    swap(proto, "toBase64", native.toBase64);
+    swap(Uint8Array, "fromBase64", native.fromBase64);
 
     try {
-      expect(toBase64(bytes(104, 105))).toBe("aGk=");
-      expect(fromBase64(toBase64(many))).toEqual(many);
+      test();
     }
     finally {
-      Object.assign(proto, { toBase64: saved.toBase64 });
-      Object.assign(ctor, { fromBase64: saved.fromBase64 });
+      restore(proto, "toBase64", saved[0]);
+      restore(Uint8Array, "fromBase64", saved[1]);
     }
+  }
+
+  it("turns bytes into base64 and back without the browser's own, as older ones have to", () => {
+    const many = new Uint8Array(70_000).map((_, index) => (index * 7) % 256);
+
+    withNative({}, () => {
+      expect(toBase64(bytes(104, 105))).toBe("aGk=");
+      expect(fromBase64(toBase64(many))).toEqual(many);
+    });
+  });
+
+  it("uses the browser's own base64 where it has it", () => {
+    const own = {
+      toBase64(this: Uint8Array): string {
+        return `own:${this.length}`;
+      },
+      fromBase64: (text: string): Uint8Array => bytes(text.length),
+    };
+
+    withNative(own, () => {
+      expect(toBase64(bytes(104, 105))).toBe("own:2");
+      expect(fromBase64("abc")).toEqual(bytes(3));
+    });
   });
 
   it("reads files from a backup, leaving out anything malformed, empty or too big", () => {
