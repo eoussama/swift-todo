@@ -660,6 +660,7 @@
               }}
               onrescheduled={rescheduled}
               now={clock.now}
+              {tags}
             />
           {/if}
 
@@ -688,6 +689,7 @@
     syncAvailable={store.status.mode === "sync"}
     now={clock.now}
     stages={store.prefs.stages}
+    {tags}
     onsave={patch => void saveFull(patch)}
   />
   <ViewDialog
@@ -699,6 +701,7 @@
     syncAvailable={store.status.mode === "sync"}
     now={clock.now}
     stages={store.prefs.stages}
+    {tags}
     onsave={patch => void addFromDetails(patch)}
   />
 

@@ -44,6 +44,7 @@
   import { TODO_LIMITS } from "@/lib/todos/limits";
   import { syncStateOf } from "@/lib/todos/model";
   import { stageOf, statusOf } from "@/lib/todos/status";
+  import { TagCompletion } from "@/lib/todos/tag-completion.svelte";
   import { segmentText } from "@/lib/todos/tags";
   import { mergeProps } from "@/lib/utils";
 
@@ -51,6 +52,7 @@
   import RowMenu from "./RowMenu.svelte";
   import Scribble from "./Scribble.svelte";
   import StatusItems, { STATUS_ICONS, statusLabel } from "./StatusItems.svelte";
+  import TagSuggestions from "./TagSuggestions.svelte";
   import Tip from "./Tip.svelte";
 
 
@@ -94,6 +96,8 @@
     stages: ReadonlyArray<TStage>;
     /** Moves it to another status, maybe at a stage under it. */
     onstatus: (status: TStatus, stage: TStage | null) => void;
+    /** Tags in use, most used first, suggested after `#` while editing. */
+    tags?: ReadonlyArray<string>;
   };
 
   const {
@@ -123,6 +127,7 @@
     onnavigate,
     stages,
     onstatus,
+    tags = [],
   }: Props = $props();
 
   // Every chip on the line: one height and one type. Tags and details share one color; dates keep
@@ -296,6 +301,16 @@
 
   const label = $derived(i18n.t("item.label", [concealed ? i18n.t("item.hidden") : oneLine(todo.text), details, i18n.t(`item.syncShort.${syncState}`)]));
 
+  // Tags in use, suggested for the `#word` being typed in the editor.
+  const completion = new TagCompletion({
+    text: () => draft,
+    tags: () => tags,
+    apply: (text, caret) => {
+      draft = text;
+      void tick().then(() => editor?.setSelectionRange(caret, caret));
+    },
+  });
+
   async function startEdit(): Promise<void> {
     await openEditor(todo.text);
   }
@@ -311,6 +326,7 @@
     await tick();
     editor?.focus();
     editor?.setSelectionRange(draft.length, draft.length);
+    completion.track(editor);
   }
 
   function commit(refocus: boolean): void {
@@ -377,6 +393,11 @@
   }
 
   function onEditorKeydown(event: KeyboardEvent): void {
+    // The tags suggested take the arrows, Tab, Escape and (once moved to one) Enter first.
+    if (completion.keydown(event)) {
+      return;
+    }
+
     // Enter saves; Shift+Enter starts a new line; Ctrl+Enter goes on in the full form.
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
       event.preventDefault();
@@ -616,7 +637,13 @@
       class="mx-0.5 my-[7px] block min-w-0 flex-1 resize-none overflow-hidden rounded-md border-2 border-border bg-sheet px-2 py-[2px] text-[length:calc(14.5px*1.08)] leading-[22px] written whitespace-pre-wrap outline-none [overflow-wrap:anywhere] focus-visible:focus-ring"
       maxlength={TODO_LIMITS.maxTextLength}
       aria-label={i18n.t("item.editLabel")}
+      aria-autocomplete="list"
+      aria-controls={completion.open ? `edit-tags-${todo.id}` : undefined}
+      aria-activedescendant={completion.open && completion.index !== -1 ? `edit-tags-${todo.id}-${completion.index}` : undefined}
       onkeydown={onEditorKeydown}
+      oninput={() => completion.input(editor)}
+      onkeyup={() => completion.track(editor)}
+      onclick={() => completion.track(editor)}
       onblur={() => {
         // Clicking elsewhere saves; the popup closing (or another window taking the focus) leaves it open.
         if (document.hasFocus()) {
@@ -637,6 +664,8 @@
     >
       <SquarePenIcon />
     </Button>
+    <!-- Under the row, from where the text starts; above it when the list ends too soon below. -->
+    <TagSuggestions {completion} id="edit-tags-{todo.id}" class="left-11" />
   {:else}
     <!--
       Click to edit (unless the text is hidden); keyboard users press Enter or F2 on the row. The line is set in the

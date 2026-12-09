@@ -218,10 +218,100 @@ test.describe("tags", () => {
     const input = popup.getByLabel("New to-do");
 
     await input.fill("Lend #bo");
-    await expect(popup.getByRole("group", { name: "Tag suggestions" }).getByRole("button", { name: "#books" })).toBeVisible();
+    await expect(popup.getByRole("listbox", { name: "Tag suggestions" }).getByRole("option", { name: "#books" })).toBeVisible();
     await input.press("Tab");
     await expect(input).toHaveValue("Lend #books ");
     await expect(input).toBeFocused();
+  });
+
+  test("brings up the tags in use from a bare #, chosen with the arrows, in every field a to-do is written in", async ({ popup }) => {
+    await addTodos(popup, "Read #books", "Call #home", "Fix #house", "Wash #home");
+
+    const input = popup.getByLabel("New to-do");
+    const suggestions = popup.getByRole("listbox", { name: "Tag suggestions" });
+    // Each option's tag, without the Tab key shown on the one Tab takes.
+    const offered = suggestions.getByRole("option").locator("span:first-child");
+
+    // A bare #: every tag, most used first.
+    await input.fill("Plan #");
+    await expect(offered).toHaveText(["#home", "#books", "#house"]);
+    await expect(input).toHaveAttribute("aria-controls", (await suggestions.getAttribute("id"))!);
+
+    // The arrows move through them, and Enter takes the one moved to instead of adding the to-do.
+    await input.press("ArrowDown");
+    await input.press("ArrowDown");
+    await expect(suggestions.getByRole("option", { name: "#books" })).toHaveAttribute("aria-selected", "true");
+    await expect(input).toHaveAttribute("aria-activedescendant", (await suggestions.getByRole("option", { name: "#books" }).getAttribute("id"))!);
+    await input.press("Enter");
+    await expect(input).toHaveValue("Plan #books ");
+    await expect(suggestions).toHaveCount(0);
+
+    // Without moving to one, Enter adds the to-do as typed.
+    await input.fill("Plan #ho");
+    await expect(offered).toHaveText(["#home", "#house"]);
+    // Hovered, one isn't chosen.
+    await suggestions.getByRole("option", { name: "#house" }).hover();
+    await expect(suggestions.getByRole("option", { name: "#house" })).toHaveAttribute("aria-selected", "false");
+    await input.press("Enter");
+    await expect(input).toHaveValue("");
+    await expect(row(popup, "Plan #ho")).toBeVisible();
+
+    // Escape closes them, and keeps the text; a click takes one.
+    await input.fill("Go #h");
+    await input.press("Escape");
+    await expect(suggestions).toHaveCount(0);
+    await expect(input).toHaveValue("Go #h");
+    await input.fill("Go #h #");
+    await suggestions.getByRole("option", { name: "#house" }).click();
+    await expect(input).toHaveValue("Go #h #house ");
+    await expect(input).toBeFocused();
+    await input.fill("");
+
+    // Editing a row: picked with Tab, and Escape closes them without ending the edit.
+    await row(popup, "Fix #house").focus();
+    await popup.keyboard.press("F2");
+
+    const editor = popup.getByRole("textbox", { name: "Edit to-do" });
+
+    await expect(editor).toBeFocused();
+    await editor.pressSequentially(" #bo");
+    await expect(offered).toHaveText(["#books"]);
+    await editor.press("Escape");
+    await expect(suggestions).toHaveCount(0);
+    await expect(editor).toBeVisible();
+    // Typed again from the #, they come back.
+    await editor.press("Backspace");
+    await editor.press("Backspace");
+    await editor.press("Backspace");
+    await editor.pressSequentially("#b");
+    await editor.press("Tab");
+    await expect(editor).toHaveValue("Fix #house #books ");
+    await editor.press("Enter");
+    await expect(row(popup, "Fix #house #books")).toBeVisible();
+
+    // In the full form: Escape closes them, not the dialog.
+    await row(popup, "Read #books").focus();
+    await popup.keyboard.press("Control+Enter");
+
+    const dialog = popup.getByRole("dialog");
+    const text = dialog.getByRole("textbox", { name: "Edit to-do" });
+
+    await text.press("End");
+    await text.pressSequentially(" #");
+    await expect(dialog.getByRole("listbox", { name: "Tag suggestions" })).toBeVisible();
+    await text.press("Escape");
+    await expect(dialog.getByRole("listbox", { name: "Tag suggestions" })).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await text.pressSequentially("ho");
+    await expect(dialog.getByRole("listbox", { name: "Tag suggestions" })).toHaveCount(0);
+    await text.press("Backspace");
+    await text.press("Backspace");
+    await text.press("Backspace");
+    await text.pressSequentially("#ho");
+    await text.press("ArrowDown");
+    await text.press("Enter");
+    await expect(text).toHaveValue("Read #books #home ");
+    await expect(dialog).toBeVisible();
   });
 });
 

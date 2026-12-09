@@ -10,7 +10,7 @@ test.describe("what the popup says, and when", () => {
     const status = popup.locator("form p.sr-only[role=status]");
 
     await input.fill("Buy #bo");
-    await expect(status).toContainText("Tab completes #books. Type more letters for another tag.");
+    await expect(status).toContainText("Tab completes #books. The arrow keys choose another tag.");
     await input.press("Tab");
     await expect(status).toContainText("Added #books.");
     await input.press("x");

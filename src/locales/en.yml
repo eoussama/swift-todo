@@ -218,7 +218,7 @@ tags:
   clear: Show all tags
   chip: "Show only #$1"
   suggestions: Tag suggestions
-  complete: "Tab completes #$1. Type more letters for another tag."
+  complete: "Tab completes #$1. The arrow keys choose another tag."
   completed: "Added #$1."
 
 menu:

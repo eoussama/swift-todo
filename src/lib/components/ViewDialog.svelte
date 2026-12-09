@@ -41,12 +41,14 @@
   import { listLabel } from "@/lib/todos/lists";
   import { isDue, parseLink, syncStateOf } from "@/lib/todos/model";
   import { stageOf, stagesUnder, STATUSES, statusFields, statusOf } from "@/lib/todos/status";
+  import { TagCompletion } from "@/lib/todos/tag-completion.svelte";
   import { segmentText } from "@/lib/todos/tags";
   import { INBOX, listOf } from "@/lib/todos/view";
 
   import Attachments, { attachFiles } from "./Attachments.svelte";
   import Scribble from "./Scribble.svelte";
   import { STATUS_ICONS, statusLabel } from "./StatusItems.svelte";
+  import TagSuggestions from "./TagSuggestions.svelte";
 
 
 
@@ -72,9 +74,11 @@
     editWith?: Record<string, unknown> | null;
     /** The stages of one's own there are. */
     stages?: ReadonlyArray<TStage>;
+    /** Tags in use, most used first, suggested after `#` in the text. */
+    tags?: ReadonlyArray<string>;
   };
 
-  let { open = $bindable(false), todo, lists, syncAvailable, now, onsave, creating = false, pending = $bindable([]), editWith = null, stages = [] }: Props = $props();
+  let { open = $bindable(false), todo, lists, syncAvailable, now, onsave, creating = false, pending = $bindable([]), editWith = null, stages = [], tags = [] }: Props = $props();
 
   // Files pasted or dropped anywhere in the dialog are attached (held, for a new to-do); text pastes as text.
   let dropping = $state(false);
@@ -275,7 +279,23 @@
     editButton?.focus();
   }
 
+  // Tags in use, suggested for the `#word` being typed in the text.
+  const completion = new TagCompletion({
+    text: () => draft,
+    tags: () => tags,
+    apply: (text, caret) => {
+      draft = text;
+      void tick().then(() => editor?.setSelectionRange(caret, caret));
+    },
+  });
+  const tagsId = $props.id();
+
   function onEditorKeydown(event: KeyboardEvent): void {
+    // The tags suggested take the arrows, Tab, Escape (which leaves the dialog open) and, once moved to one, Enter.
+    if (completion.keydown(event)) {
+      return;
+    }
+
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       save(event);
     }
@@ -357,8 +377,16 @@
               aria-label={i18n.t("item.editLabel")}
               aria-invalid={tried && textEmpty}
               maxlength={TODO_LIMITS.maxTextLength}
+              aria-autocomplete="list"
+              aria-controls={completion.open ? tagsId : undefined}
+              aria-activedescendant={completion.open && completion.index !== -1 ? `${tagsId}-${completion.index}` : undefined}
               onkeydown={onEditorKeydown}
+              oninput={() => completion.input(editor)}
+              onkeyup={() => completion.track(editor)}
+              onclick={() => completion.track(editor)}
             ></textarea>
+            <!-- In the flow, under the text: the fields scroll, and fade at their ends. -->
+            <TagSuggestions {completion} id={tagsId} placement="inline" class="-mt-1.5" />
 
             <div class="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2">
               <div class={labelClass}>

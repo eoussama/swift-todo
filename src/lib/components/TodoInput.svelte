@@ -15,10 +15,11 @@
   import { formatDue, formatRule } from "@/lib/time/format";
   import { parseTodo } from "@/lib/time/parse";
   import { TODO_LIMITS } from "@/lib/todos/limits";
-  import { completeTag, suggestTags, tagQueryAt } from "@/lib/todos/tags";
+  import { TagCompletion } from "@/lib/todos/tag-completion.svelte";
   import { mergeProps } from "@/lib/utils";
 
   import PendingFiles from "./PendingFiles.svelte";
+  import TagSuggestions from "./TagSuggestions.svelte";
   import Tip from "./Tip.svelte";
 
 
@@ -91,32 +92,18 @@
     saveDraft("input", value === "" ? null : { text: value, ignore: ignoreParse });
   });
 
-  // Tag suggestions for the `#word` being typed at the caret.
-  let caret = $state(0);
-  const query = $derived(tagQueryAt(value, caret));
-  const suggestions = $derived(query === null ? [] : suggestTags(tags, query.query));
-
-  function trackCaret(): void {
-    caret = ref?.selectionStart ?? value.length;
-  }
-
-  // The tag just completed, said once, until the next thing typed.
-  let completedTag = $state<string | null>(null);
-
-  async function pick(tag: string): Promise<void> {
-    if (query === null) {
-      return;
-    }
-
-    const completed = completeTag(value, query.start, caret, tag);
-
-    value = completed.text;
-    completedTag = tag;
-    await tick();
-    ref?.focus();
-    ref?.setSelectionRange(completed.caret, completed.caret);
-    caret = completed.caret;
-  }
+  // Tags in use, suggested for the `#word` being typed at the caret.
+  const completion = new TagCompletion({
+    text: () => value,
+    tags: () => tags,
+    apply: (text, caret) => {
+      value = text;
+      void tick().then(() => {
+        ref?.focus();
+        ref?.setSelectionRange(caret, caret);
+      });
+    },
+  });
 
   /** Moves focus to the input. */
   export function focus(): void {
@@ -127,7 +114,7 @@
     // Focus right away so typing works as soon as the popup opens, after anything kept from last time.
     ref?.focus();
     ref?.setSelectionRange(value.length, value.length);
-    caret = value.length;
+    completion.track(ref);
   });
 
   async function submit(event: Event): Promise<void> {
@@ -144,7 +131,7 @@
     const fields = understood ? { due: parsed.due, repeat: parsed.repeat } : { due: null, repeat: null };
 
     value = "";
-    caret = 0;
+    completion.track(ref);
 
     if (!(await onadd(text, fields)) && value === "") {
       value = submitted;
@@ -169,18 +156,19 @@
   /** Empties the input, once the to-do it held was added from the full form. */
   export function clear(): void {
     value = "";
-    caret = 0;
+    completion.track(ref);
   }
 
   function onkeydown(event: KeyboardEvent): void {
+    // The tags suggested take the arrows, Tab, Escape and (once moved to one) Enter first.
+    if (completion.keydown(event)) {
+      return;
+    }
+
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
       // Ctrl+Enter: add it with details, from the full form.
       event.preventDefault();
       details();
-    }
-    else if (event.key === "Tab" && !event.shiftKey && suggestions.length > 0) {
-      event.preventDefault();
-      void pick(suggestions[0]!);
     }
     else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       // Enter adds the to-do; Shift+Enter starts a new line in it.
@@ -245,13 +233,13 @@
       enterkeyhint="done"
       aria-describedby={showCounter ? "new-todo-counter" : undefined}
       aria-keyshortcuts="/"
+      aria-autocomplete="list"
+      aria-controls={completion.open ? "new-todo-tags" : undefined}
+      aria-activedescendant={completion.open && completion.index !== -1 ? `new-todo-tags-${completion.index}` : undefined}
       {onkeydown}
-      oninput={() => {
-        completedTag = null;
-        trackCaret();
-      }}
-      onkeyup={trackCaret}
-      onclick={trackCaret}
+      oninput={() => completion.input(ref)}
+      onkeyup={() => completion.track(ref)}
+      onclick={() => completion.track(ref)}
     ></textarea>
     <PendingFiles bind:files class="-mt-1 pb-2 pl-3" />
   </div>
@@ -284,22 +272,10 @@
     </Button>
   </div>
 
-  {#if suggestions.length > 0}
-    <!-- Tab completes the first suggestion; clicking completes any. -->
-    <div class="absolute top-full left-[52px] z-20 mt-1 flex flex-wrap gap-1" role="group" aria-label={i18n.t("tags.suggestions")}>
-      {#each suggestions as tag (tag)}
-        <button
-          type="button"
-          tabindex={-1}
-          class="rounded-full border-2 border-border bg-sheet px-2 text-[12.5px] leading-5 font-extrabold shadow-sticker-sm hover:bg-sky"
-          onmousedown={event => event.preventDefault()}
-          onclick={() => void pick(tag)}
-        >#{tag}</button>
-      {/each}
-    </div>
-  {/if}
+  <!-- The arrows choose, Tab (or Enter, once chosen) completes; clicking completes any. -->
+  <TagSuggestions {completion} id="new-todo-tags" class="left-[52px]" />
 
-  {#if (understood || already !== null) && suggestions.length === 0}
+  {#if (understood || already !== null) && !completion.open}
     <!-- Under the line: what the text was understood as, and whether it's on the list already. -->
     <div class="pointer-events-none absolute top-full right-2 left-[52px] z-20 mt-1 flex flex-wrap items-center gap-1 [&>*]:pointer-events-auto">
       {#if understood}
@@ -350,11 +326,13 @@
 
   <!-- Always present, so changes are announced: tag suggestions, what the text was understood as, and the characters left. -->
   <p class="sr-only" role="status">
-    {suggestions.length > 0 ? i18n.t("tags.complete", [suggestions[0]!]) : completedTag === null ? "" : i18n.t("tags.completed", [completedTag])}
-    {understood && suggestions.length === 0
+    {completion.open
+      ? i18n.t("tags.complete", [completion.suggestions[Math.max(completion.index, 0)]!])
+      : completion.completed === null ? "" : i18n.t("tags.completed", [completion.completed])}
+    {understood && !completion.open
       ? i18n.t("item.understoodAs", [[dueLabel, ruleLabel].filter(part => part !== null && part !== "").join(", ")])
       : ""}
-    {already === null || suggestions.length > 0 ? "" : already}
+    {already === null || completion.open ? "" : already}
     {milestone === null ? "" : i18n.t("input.charactersLeft", milestone)}
   </p>
 </form>

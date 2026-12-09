@@ -52,9 +52,11 @@
     onrescheduled: (todo: TTodo, next: string) => void;
     /** The current moment, from the popup's clock. */
     now: Date;
+    /** Tags in use, most used first, suggested while editing a to-do. */
+    tags?: ReadonlyArray<string>;
   };
 
-  const { store, onremove, onclear, onexitup, onschedule, onrepeat, onview, oneditfull, onlink, onrescheduled, now }: Props = $props();
+  const { store, onremove, onclear, onexitup, onschedule, onrepeat, onview, oneditfull, onlink, onrescheduled, now, tags = [] }: Props = $props();
 
   const FLIP_MS = 150;
 
@@ -434,6 +436,7 @@
       onview={() => onview(todo)}
       oneditfull={text => oneditfull(todo, text)}
       stages={store.prefs.stages}
+      {tags}
       onstatus={(status, stage) => void setStatus(todo, status, stage)}
       onlink={() => onlink(todo)}
       ontoday={pin => void store.update(todo.id, { today: pin ? toDateString(now) : null })}
