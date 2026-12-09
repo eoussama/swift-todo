@@ -1,5 +1,8 @@
-/** How long to wait for an open menu to close (it may fade out), in milliseconds. */
-export const MENU_CLOSE_WAIT_MS = 400;
+/**
+ * Longest wait for an open menu to close (it fades out), in milliseconds: enough for a busy
+ * machine, and it ends as soon as the menu is gone.
+ */
+export const MENU_CLOSE_WAIT_MS = 1_000;
 const POLL_MS = 16;
 
 // Any menu, open or still fading out after closing; and one that's open.
