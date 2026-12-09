@@ -19,6 +19,7 @@
   import * as DropdownMenu from "@/lib/components/ui/dropdown-menu";
   import { readDraft, saveDraft } from "@/lib/drafts.svelte";
   import { hints } from "@/lib/hints.svelte";
+  import { OPEN_MENU } from "@/lib/menus";
   import { listLabel, MAX_LIST_NAME_LENGTH, MAX_LISTS, moveInOrder, shownLists } from "@/lib/todos/lists";
   import { mergeProps } from "@/lib/utils";
 
@@ -95,6 +96,8 @@
 
   // The open tab, clicked again (or Enter on it), opens its menu below it.
   let tabMenuOpen = $state(false);
+  // Whether a menu was open as the pointer went down, closing it: the click that follows is only that.
+  let menuWasOpen = false;
   let tabMenuAnchor = $state<HTMLElement | null>(null);
 
   const itemClass = "flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
@@ -502,6 +505,9 @@
   }
 </script>
 
+<!-- Open, not one still fading out after a pick: a click then is a click. -->
+<svelte:window onpointerdowncapture={() => (menuWasOpen = document.querySelector(OPEN_MENU) !== null)} />
+
 <!-- Index tabs sticking out of the top of the sheet. The strip only scrolls sideways; the
      bottom padding and matching negative margin leave room for the selected tab, which
      sits 2px lower to cover the sheet's edge. -->
@@ -525,8 +531,11 @@
               {...mergeProps(props, {
                 onpointerdown: (event: PointerEvent) => onTabPointerDown(event, tab),
                 onclick: (event: MouseEvent) => {
-                  // A click that ends a drag does nothing more; from the keyboard, it's a click.
-                  if (event.detail > 0 && dropped) {
+                  // On the open tab, a click that closes a menu (its own, or another's) only closes it,
+                  // rather than open its menu again; another tab still opens. A click that ends a drag
+                  // does nothing more. From the keyboard, it's a click.
+                  if (event.detail > 0 && ((menuWasOpen && selected) || dropped)) {
+                    menuWasOpen = false;
                     dropped = false;
 
                     return;

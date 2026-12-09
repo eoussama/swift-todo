@@ -1,3 +1,5 @@
+import type { Locator } from "@playwright/test";
+
 import AxeBuilder from "@axe-core/playwright";
 
 import { addTodos, expect, row, rowAction, settled, test, typeTime } from "./fixtures";
@@ -221,6 +223,42 @@ test.describe("menus from the pointer", () => {
     expect(await prevented()).toEqual([true, true, true]);
   });
 
+  test("close a tab's menu when the tab is clicked, without opening it again", async ({ popup }) => {
+    await popup.getByRole("button", { name: "New list" }).click();
+    await popup.keyboard.type("Home");
+    await popup.keyboard.press("Enter");
+
+    const tab = popup.getByRole("tab", { name: "Home" });
+
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+
+    // Its right-click menu.
+    await tab.click({ button: "right" });
+    await expect(popup.getByRole("menu")).toBeVisible();
+    await tab.click();
+    await expect(popup.getByRole("menu")).toHaveCount(0);
+
+    // Its menu from a click.
+    await tab.click();
+    await expect(popup.getByRole("menu")).toBeVisible();
+    await popup.mouse.click(...await middle(tab));
+    await expect(popup.getByRole("menu")).toHaveCount(0);
+    await expect(tab).toHaveAttribute("aria-expanded", "false");
+
+    // And a click with nothing open still opens it.
+    await tab.click();
+    await expect(popup.getByRole("menu")).toBeVisible();
+    await popup.keyboard.press("Escape");
+    await expect(popup.getByRole("menu")).toHaveCount(0);
+
+    // Another tab, clicked with a right-click menu open, opens in that one click.
+    await tab.click({ button: "right" });
+    await expect(popup.getByRole("menu")).toBeVisible();
+    await popup.getByRole("tab", { name: "Inbox" }).click();
+    await expect(popup.getByRole("tab", { name: "Inbox" })).toHaveAttribute("aria-selected", "true");
+    await expect(popup.getByRole("menu")).toHaveCount(0);
+  });
+
   test("leave a right-click inside a submenu to it, the menus staying open", async ({ popup }) => {
     await addTodos(popup, "Alpha");
     await popup.getByText("Alpha").click({ button: "right" });
@@ -271,3 +309,10 @@ test.describe("menus from the pointer", () => {
     await expect(popup.getByRole("menuitem", { name: "Mark all as done" })).not.toHaveClass(/text-destructive/);
   });
 });
+
+// The middle of an element, for a click by its place on the page.
+async function middle(target: Locator): Promise<[number, number]> {
+  const box = (await target.boundingBox())!;
+
+  return [box.x + box.width / 2, box.y + box.height / 2];
+}
