@@ -301,15 +301,9 @@
 
   const label = $derived(i18n.t("item.label", [concealed ? i18n.t("item.hidden") : oneLine(todo.text), details, i18n.t(`item.syncShort.${syncState}`)]));
 
-  // Tags in use, suggested for the `#word` being typed in the editor.
-  const completion = new TagCompletion({
-    text: () => draft,
-    tags: () => tags,
-    apply: (text, caret) => {
-      draft = text;
-      void tick().then(() => editor?.setSelectionRange(caret, caret));
-    },
-  });
+  // Tags in use, suggested for the `#word` being typed in the editor: made the first time the row is edited, as
+  // only one row is edited at a time.
+  let completion = $state<TagCompletion | null>(null);
 
   async function startEdit(): Promise<void> {
     await openEditor(todo.text);
@@ -322,11 +316,12 @@
     // Chips and tag pills take room on the line that the editor doesn't, so the text can wrap a
     // line shorter there; it keeps the row's height (less its 7px margins) rather than jump.
     editorMin = paragraph === null ? 0 : paragraph.offsetHeight - 14;
+    completion ??= new TagCompletion({ text: () => draft, tags: () => tags, field: () => editor, apply: text => (draft = text) });
     editing = true;
     await tick();
     editor?.focus();
     editor?.setSelectionRange(draft.length, draft.length);
-    completion.track(editor);
+    completion.track();
   }
 
   function commit(refocus: boolean): void {
@@ -394,7 +389,7 @@
 
   function onEditorKeydown(event: KeyboardEvent): void {
     // The tags suggested take the arrows, Tab, Escape and (once moved to one) Enter first.
-    if (completion.keydown(event)) {
+    if (completion?.keydown(event) === true) {
       return;
     }
 
@@ -637,13 +632,8 @@
       class="mx-0.5 my-[7px] block min-w-0 flex-1 resize-none overflow-hidden rounded-md border-2 border-border bg-sheet px-2 py-[2px] text-[length:calc(14.5px*1.08)] leading-[22px] written whitespace-pre-wrap outline-none [overflow-wrap:anywhere] focus-visible:focus-ring"
       maxlength={TODO_LIMITS.maxTextLength}
       aria-label={i18n.t("item.editLabel")}
-      aria-autocomplete="list"
-      aria-controls={completion.open ? `edit-tags-${todo.id}` : undefined}
-      aria-activedescendant={completion.open && completion.index !== -1 ? `edit-tags-${todo.id}-${completion.index}` : undefined}
+      {...completion?.props(`edit-tags-${todo.id}`)}
       onkeydown={onEditorKeydown}
-      oninput={() => completion.input(editor)}
-      onkeyup={() => completion.track(editor)}
-      onclick={() => completion.track(editor)}
       onblur={() => {
         // Clicking elsewhere saves; the popup closing (or another window taking the focus) leaves it open.
         if (document.hasFocus()) {
@@ -665,7 +655,9 @@
       <SquarePenIcon />
     </Button>
     <!-- Under the row, from where the text starts; above it when the list ends too soon below. -->
-    <TagSuggestions {completion} id="edit-tags-{todo.id}" class="left-11" />
+    {#if completion !== null}
+      <TagSuggestions {completion} id="edit-tags-{todo.id}" class="left-11" />
+    {/if}
   {:else}
     <!--
       Click to edit (unless the text is hidden); keyboard users press Enter or F2 on the row. The line is set in the

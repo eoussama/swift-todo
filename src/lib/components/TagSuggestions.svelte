@@ -4,6 +4,7 @@
   import { i18n } from "#i18n";
 
   import { Keys } from "@/lib/components/ui/keys";
+  import { optionId } from "@/lib/todos/tag-completion.svelte";
   import { cn } from "@/lib/utils";
 
 
@@ -54,7 +55,7 @@
   // The option the arrows reach stays in view.
   $effect(() => {
     if (completion.index !== -1) {
-      list?.querySelector(`#${CSS.escape(`${id}-${completion.index}`)}`)?.scrollIntoView({ block: "nearest" });
+      list?.querySelector(`#${CSS.escape(optionId(id, completion.index))}`)?.scrollIntoView({ block: "nearest" });
     }
   });
 </script>
@@ -71,8 +72,6 @@
       placement === "below" ? ["absolute", above ? "bottom-full mb-1" : "top-full mt-1"] : "self-start",
       className,
     )}
-    data-tag-suggestions
-    data-above={above ? "" : undefined}
   >
     {#each completion.suggestions as tag, index (tag)}
       <!-- Moved to with the arrows, or where Tab goes: the first, until the arrows move. -->
@@ -80,7 +79,7 @@
       <!-- The keyboard stays in the field, which moves through these and takes one (aria-activedescendant). -->
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <li
-        id="{id}-{index}"
+        id={optionId(id, index)}
         role="option"
         tabindex={-1}
         aria-selected={index === completion.index}
@@ -89,7 +88,7 @@
           index === completion.index ? "bg-accent text-accent-foreground" : "hover:bg-muted",
         ]}
         onmousedown={event => event.preventDefault()}
-        onclick={() => completion.pick(tag)}
+        onclick={() => void completion.pick(tag)}
       >
         <span class="min-w-0 flex-1 truncate">#{tag}</span>
         {#if taken}

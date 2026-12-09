@@ -24,7 +24,6 @@ input:
 
 search:
   label: Search to-dos
-  start: Search to-dos
   stop: Back to writing a to-do
   placeholder: Search to-dos…
   clear: Clear the search

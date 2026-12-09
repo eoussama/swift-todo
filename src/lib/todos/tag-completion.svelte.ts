@@ -1,15 +1,47 @@
+import { tick } from "svelte";
+
 import { completeTag, suggestTags, tagQueryAt } from "./tags";
 
 
+
+/** What of a text field the suggestions use: its caret, and putting it back after completing. */
+export type TTagField = {
+  selectionStart: number | null;
+  focus: () => void;
+  setSelectionRange: (start: number, end: number) => void;
+};
 
 export type TTagCompletionOptions = {
   /** The field's text. */
   text: () => string;
   /** Tags in use, most used first. */
   tags: () => ReadonlyArray<string>;
-  /** Puts the completed text in the field, with the caret after the tag. */
-  apply: (text: string, caret: number) => void;
+  /** The field, or `null` while it isn't there. */
+  field: () => TTagField | null;
+  /** Puts the completed text in the field; the caret is put after the tag once it's there. */
+  apply: (text: string) => void;
 };
+
+/** What a field spreads on itself to suggest tags: their list, the option moved to, and following the caret. */
+export type TTagFieldProps = {
+  "aria-autocomplete": "list";
+  "aria-controls": string | undefined;
+  "aria-activedescendant": string | undefined;
+  "oninput": () => void;
+  "onkeyup": () => void;
+  "onclick": () => void;
+};
+
+/**
+ * Names a suggestion in a list, for `aria-activedescendant`.
+ *
+ * @param list The list's ID.
+ * @param index The suggestion's place in it.
+ * @returns Its ID.
+ */
+export function optionId(list: string, index: number): string {
+  return `${list}-${index}`;
+}
 
 /**
  * Suggests the tags in use for the `#word` being typed at the caret of a
@@ -41,44 +73,57 @@ export class TagCompletion {
   /**
    * Creates the suggestions for a field.
    *
-   * @param options The field's text and tags, and how to complete it.
+   * @param options The field, its text and the tags, and how to complete it.
    */
   constructor(options: TTagCompletionOptions) {
     this.#options = options;
   }
 
-  /**
-   * Follows the caret, after a key, a click or typing.
-   *
-   * @param field The field, or `null` before it's there.
-   * @param field.selectionStart Where its caret is.
-   */
-  track(field: { selectionStart: number | null } | null): void {
-    this.caret = field?.selectionStart ?? this.#options.text().length;
+  /** Follows the caret, after a key, a click or typing. */
+  track(): void {
+    this.caret = this.#options.field()?.selectionStart ?? this.#options.text().length;
 
     // Away from any `#`, Escape stops counting: the next `#` there suggests again.
     if (this.query === null) {
       this.#dismissed = null;
     }
+
+    // Closed, the one moved to is forgotten: Enter goes back to the field until the arrows move again.
+    if (!this.open) {
+      this.active = null;
+    }
   }
 
-  /**
-   * Follows typing: what was just completed isn't news anymore.
-   *
-   * @param field The field typed in.
-   * @param field.selectionStart Where its caret is.
-   */
-  input(field: { selectionStart: number | null } | null): void {
+  /** Follows typing: what was just completed isn't news anymore. */
+  input(): void {
     this.completed = null;
-    this.track(field);
+    this.track();
   }
 
   /**
-   * Completes the tag being typed.
+   * What the field spreads on itself.
+   *
+   * @param list The ID of the list of suggestions.
+   * @returns The attributes and handlers.
+   */
+  props(list: string): TTagFieldProps {
+    return {
+      "aria-autocomplete": "list",
+      "aria-controls": this.open ? list : undefined,
+      "aria-activedescendant": this.open && this.index !== -1 ? optionId(list, this.index) : undefined,
+      "oninput": () => this.input(),
+      "onkeyup": () => this.track(),
+      "onclick": () => this.track(),
+    };
+  }
+
+  /**
+   * Completes the tag being typed, with the caret after it.
    *
    * @param tag The tag, without `#`.
+   * @returns Once the caret is in place.
    */
-  pick(tag: string): void {
+  async pick(tag: string): Promise<void> {
     const query = this.query;
 
     if (query === null) {
@@ -90,7 +135,13 @@ export class TagCompletion {
     this.active = null;
     this.completed = tag;
     this.caret = done.caret;
-    this.#options.apply(done.text, done.caret);
+    this.#options.apply(done.text);
+    await tick();
+
+    const field = this.#options.field();
+
+    field?.focus();
+    field?.setSelectionRange(done.caret, done.caret);
   }
 
   /**
@@ -113,10 +164,10 @@ export class TagCompletion {
       this.active = this.suggestions[index === -1 ? (step === 1 ? 0 : count - 1) : (index + step + count) % count]!;
     }
     else if (event.key === "Tab" && !event.shiftKey) {
-      this.pick(this.suggestions[Math.max(index, 0)]!);
+      void this.pick(this.suggestions[Math.max(index, 0)]!);
     }
     else if (event.key === "Enter" && !event.shiftKey && index !== -1) {
-      this.pick(this.suggestions[index]!);
+      void this.pick(this.suggestions[index]!);
     }
     else if (event.key === "Escape") {
       this.#dismissed = this.query!.start;

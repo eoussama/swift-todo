@@ -193,6 +193,9 @@
   ]);
 
   // Fills the form from the to-do, or from a form kept from when the popup closed.
+  // Tags in use, suggested for the `#word` being typed in the text.
+  const completion = new TagCompletion({ text: () => draft, tags: () => tags, field: () => editor, apply: text => (draft = text) });
+
   async function edit(saved: Record<string, unknown> = {}): Promise<void> {
     if (todo === null) {
       return;
@@ -221,6 +224,8 @@
     await tick();
     editor?.focus();
     editor?.setSelectionRange(draft.length, draft.length);
+    // Where the caret is now, not where it was in the last to-do the form showed.
+    completion.track();
   }
 
   keepDialog("view", {
@@ -279,15 +284,6 @@
     editButton?.focus();
   }
 
-  // Tags in use, suggested for the `#word` being typed in the text.
-  const completion = new TagCompletion({
-    text: () => draft,
-    tags: () => tags,
-    apply: (text, caret) => {
-      draft = text;
-      void tick().then(() => editor?.setSelectionRange(caret, caret));
-    },
-  });
   const tagsId = $props.id();
 
   function onEditorKeydown(event: KeyboardEvent): void {
@@ -377,13 +373,8 @@
               aria-label={i18n.t("item.editLabel")}
               aria-invalid={tried && textEmpty}
               maxlength={TODO_LIMITS.maxTextLength}
-              aria-autocomplete="list"
-              aria-controls={completion.open ? tagsId : undefined}
-              aria-activedescendant={completion.open && completion.index !== -1 ? `${tagsId}-${completion.index}` : undefined}
+              {...completion.props(tagsId)}
               onkeydown={onEditorKeydown}
-              oninput={() => completion.input(editor)}
-              onkeyup={() => completion.track(editor)}
-              onclick={() => completion.track(editor)}
             ></textarea>
             <!-- In the flow, under the text: the fields scroll, and fade at their ends. -->
             <TagSuggestions {completion} id={tagsId} placement="inline" class="-mt-1.5" />

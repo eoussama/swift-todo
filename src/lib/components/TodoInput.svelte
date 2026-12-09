@@ -117,33 +117,12 @@
     saveDraft("input", value === "" ? null : { text: value, ignore: ignoreParse });
   });
 
-  // Puts completed text in a field, with the caret after the tag.
-  async function place(field: HTMLTextAreaElement | HTMLInputElement | null, caret: number): Promise<void> {
-    await tick();
-    field?.focus();
-    field?.setSelectionRange(caret, caret);
-  }
-
   // Tags in use, suggested for the `#word` being typed at the caret, in either field.
-  const completion = new TagCompletion({
-    text: () => value,
-    tags: () => tags,
-    apply: (text, caret) => {
-      value = text;
-      void place(ref, caret);
-    },
-  });
+  const completion = new TagCompletion({ text: () => value, tags: () => tags, field: () => ref, apply: text => (value = text) });
 
   // Searching: the input finds to-dos instead; what was being written stays for after.
   let searchRef = $state<HTMLInputElement | null>(null);
-  const searchCompletion = new TagCompletion({
-    text: () => query,
-    tags: () => tags,
-    apply: (text, caret) => {
-      query = text;
-      void place(searchRef, caret);
-    },
-  });
+  const searchCompletion = new TagCompletion({ text: () => query, tags: () => tags, field: () => searchRef, apply: text => (query = text) });
   const searched = $derived(query.trim() !== "");
   // What screen readers hear about the tags suggested, in the field showing.
   const tagging = $derived(searching ? searchCompletion : completion);
@@ -161,7 +140,7 @@
     // Back to writing, the caret is where the to-do left off.
     if (!on) {
       ref?.setSelectionRange(value.length, value.length);
-      completion.track(ref);
+      completion.track();
     }
   }
 
@@ -179,7 +158,7 @@
     // Focus right away so typing works as soon as the popup opens, after anything kept from last time.
     focus();
     ref?.setSelectionRange(value.length, value.length);
-    completion.track(ref);
+    completion.track();
   });
 
   async function submit(event: Event): Promise<void> {
@@ -205,7 +184,7 @@
     const fields = understood ? { due: parsed.due, repeat: parsed.repeat } : { due: null, repeat: null };
 
     value = "";
-    completion.track(ref);
+    completion.track();
 
     if (!(await onadd(text, fields)) && value === "") {
       value = submitted;
@@ -230,7 +209,7 @@
   /** Empties the input, once the to-do it held was added from the full form. */
   export function clear(): void {
     value = "";
-    completion.track(ref);
+    completion.track();
   }
 
   function onkeydown(event: KeyboardEvent): void {
@@ -281,7 +260,7 @@
       }
       else {
         query = "";
-        searchCompletion.track(searchRef);
+        searchCompletion.track();
       }
     }
   }
@@ -316,7 +295,7 @@
       variant="ghost"
       size="icon-sm"
       class="group/mode text-muted-foreground hover:text-foreground aria-pressed:text-foreground"
-      tooltip={searching ? i18n.t("search.stop") : i18n.t("search.start")}
+      tooltip={searching ? i18n.t("search.stop") : i18n.t("search.label")}
       shortcut={searching ? "Esc" : "Ctrl+F"}
       aria-label={i18n.t("search.label")}
       aria-pressed={searching}
@@ -346,13 +325,8 @@
         autocomplete="off"
         spellcheck="false"
         enterkeyhint="search"
-        aria-autocomplete="list"
-        aria-controls={searchCompletion.open ? "search-tags" : undefined}
-        aria-activedescendant={searchCompletion.open && searchCompletion.index !== -1 ? `search-tags-${searchCompletion.index}` : undefined}
+        {...searchCompletion.props("search-tags")}
         onkeydown={onSearchKeydown}
-        oninput={() => searchCompletion.input(searchRef)}
-        onkeyup={() => searchCompletion.track(searchRef)}
-        onclick={() => searchCompletion.track(searchRef)}
       />
     </div>
 
@@ -366,6 +340,7 @@
           onmousedown={(event: MouseEvent) => event.preventDefault()}
           onclick={() => {
             query = "";
+            searchCompletion.track();
             searchRef?.focus();
           }}
         >
@@ -393,13 +368,8 @@
         enterkeyhint="done"
         aria-describedby={showCounter ? "new-todo-counter" : undefined}
         aria-keyshortcuts="/"
-        aria-autocomplete="list"
-        aria-controls={completion.open ? "new-todo-tags" : undefined}
-        aria-activedescendant={completion.open && completion.index !== -1 ? `new-todo-tags-${completion.index}` : undefined}
+        {...completion.props("new-todo-tags")}
         {onkeydown}
-        oninput={() => completion.input(ref)}
-        onkeyup={() => completion.track(ref)}
-        onclick={() => completion.track(ref)}
       ></textarea>
       <PendingFiles bind:files class="-mt-1 pb-2 pl-3" />
     </div>
