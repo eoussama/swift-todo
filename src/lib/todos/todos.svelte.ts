@@ -13,7 +13,7 @@ import { anchorRule } from "../time/recur";
 import { completeTodo } from "./complete";
 import { TodoError } from "./errors";
 import { DEFAULT_SYNC_LIMITS } from "./limits";
-import { createListId, MAX_LISTS, normalizeEmoji, normalizeListName, openLists, withListState } from "./lists";
+import { createListId, MAX_LISTS, normalizeEmoji, normalizeListName, openLists, reorderShown, withListState } from "./lists";
 import { lastPosition } from "./ordering";
 import { DEFAULT_SORT, withSort } from "./sort";
 import { createStageId, MAX_STAGES_PER_STATUS, normalizeStageName, statusFields, statusOf } from "./status";
@@ -475,6 +475,22 @@ export class TodoStore {
 
     lists.splice(to, 0, moved!);
     await this.run(async () => this.repository.saveLists(lists));
+  }
+
+  /**
+   * Puts the lists with a tab in a new order, as dragged; hidden and archived ones keep their places among them.
+   *
+   * @param order The IDs of the lists with a tab, in their new order.
+   * @returns Once saved.
+   */
+  async reorderLists(order: ReadonlyArray<string>): Promise<void> {
+    const lists = reorderShown(this.lists, order);
+
+    if (lists.some((list, index) => list !== this.lists[index])) {
+      // Right away, so the dragged tab doesn't jump back while saving.
+      this.lists = lists;
+      await this.run(async () => this.repository.saveLists(lists));
+    }
   }
 
   /**

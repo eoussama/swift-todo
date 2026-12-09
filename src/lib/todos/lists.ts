@@ -202,3 +202,44 @@ export function withListState(lists: ReadonlyArray<TList>, id: string, state: TL
     return state === null ? kept : { ...kept, state };
   });
 }
+
+/**
+ * Puts the lists on show in a new order, keeping the hidden and archived ones
+ * where they were among them.
+ *
+ * @param lists Every list, in order.
+ * @param order The IDs of the lists on show, in their new order.
+ * @returns Every list, in the new order; unchanged when `order` isn't the lists on show.
+ */
+export function reorderShown(lists: ReadonlyArray<TList>, order: ReadonlyArray<string>): Array<TList> {
+  const shown = shownLists(lists);
+  const byId = new Map(shown.map(list => [list.id, list]));
+
+  if (order.length !== shown.length || new Set(order).size !== order.length || !order.every(id => byId.has(id))) {
+    return [...lists];
+  }
+
+  let next = 0;
+
+  return lists.map(list => (list.state === undefined ? byId.get(order[next++]!)! : list));
+}
+
+/**
+ * Moves an ID to another place in an order, as a tab dragged or moved with the keyboard.
+ *
+ * @param order The IDs, in order.
+ * @param id The one to move.
+ * @param index Where it goes, among the others; kept within the ends.
+ * @returns The new order; the same one when `id` isn't in it.
+ */
+export function moveInOrder(order: ReadonlyArray<string>, id: string, index: number): Array<string> {
+  if (!order.includes(id)) {
+    return [...order];
+  }
+
+  const others = order.filter(entry => entry !== id);
+
+  others.splice(Math.max(0, Math.min(index, others.length)), 0, id);
+
+  return others;
+}

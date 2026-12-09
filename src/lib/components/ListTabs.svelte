@@ -19,7 +19,7 @@
   import * as DropdownMenu from "@/lib/components/ui/dropdown-menu";
   import { readDraft, saveDraft } from "@/lib/drafts.svelte";
   import { hints } from "@/lib/hints.svelte";
-  import { listLabel, MAX_LIST_NAME_LENGTH, MAX_LISTS, shownLists } from "@/lib/todos/lists";
+  import { listLabel, MAX_LIST_NAME_LENGTH, MAX_LISTS, moveInOrder, shownLists } from "@/lib/todos/lists";
   import { mergeProps } from "@/lib/utils";
 
   import SortMenu, { SORT_ICONS, sortLabel } from "./SortMenu.svelte";
@@ -45,9 +45,11 @@
     onDevice: (id: string) => boolean;
     /** False when sync is off in this browser: then there's nothing to keep a list from. */
     syncAvailable: boolean;
+    /** Puts the lists' tabs in a new order, dragged or moved with Alt+arrows. */
+    onreorder: (order: ReadonlyArray<string>) => void;
   };
 
-  const { lists, active, onselect, onadd, count, onaction, sortOf, onsort, onDevice, syncAvailable }: Props = $props();
+  const { lists, active, onselect, onadd, count, onaction, sortOf, onsort, onDevice, syncAvailable, onreorder }: Props = $props();
 
   type TTabAction = { action: TListAction; label: string; icon: typeof CheckCheckIcon; disabled: boolean; destructive: boolean };
 
@@ -93,14 +95,16 @@
 
   type TTab = { id: TListFilter; label: string; own: boolean };
 
-  // The lists with a tab: hidden and archived ones have none.
+  // The lists with a tab: hidden and archived ones have none. While one is dragged, in the order it's taking.
   const shown = $derived(shownLists(lists));
+  let dragOrder = $state<Array<string> | null>(null);
+  const ordered = $derived(dragOrder === null ? shown : dragOrder.flatMap(id => shown.filter(list => list.id === id)));
 
   const tabs = $derived<Array<TTab>>([
     { id: "all", label: i18n.t("lists.all"), own: false },
     { id: "today", label: i18n.t("focus.today"), own: false },
     { id: "inbox", label: i18n.t("lists.inbox"), own: false },
-    ...shown.map(list => ({ id: list.id, label: listLabel(list), own: true })),
+    ...ordered.map(list => ({ id: list.id, label: listLabel(list), own: true })),
   ]);
   const openTab = $derived(tabs.find(tab => tab.id === active));
 
@@ -137,7 +141,192 @@
     strip.scrollLeft += event.deltaY;
   }
 
+  // Dragging a list's tab along the strip puts it elsewhere among the lists; All, Today and the Inbox stay first.
+  // It follows the pointer once it has moved a few pixels (so a click stays a click), its neighbors sliding aside.
+  const DRAG_START_PX = 6;
+  let dragged = $state<string | null>(null);
+  let dragOffset = $state(0);
+  let pressed: { id: string; pointerId: number; startX: number; grab: number; element: HTMLElement } | null = null;
+  // The click that ends a drag isn't a click on the tab.
+  let dropped = false;
+  let announcement = $state("");
+  const still = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   const tabElement = (id: string): HTMLElement | null => strip?.querySelector<HTMLElement>(`#tab-${CSS.escape(id)}`) ?? null;
+
+  // A tab moved by `shift` pixels slides there from where it was, rather than jump.
+  function settle(element: HTMLElement | null, shift: number): void {
+    if (element !== null && shift !== 0 && !still()) {
+      element.animate([{ transform: `translateX(${shift}px)` }, { transform: "none" }], { duration: 150, easing: "ease-out" });
+    }
+  }
+
+  // Neighbors that moved slide from where they were.
+  function slide(before: Map<string, number>): void {
+    for (const [id, left] of before) {
+      const element = tabElement(id);
+
+      if (id !== dragged && element !== null) {
+        settle(element, left - element.getBoundingClientRect().left);
+      }
+    }
+  }
+
+  function lefts(ids: ReadonlyArray<string>): Map<string, number> {
+    return new Map(ids.map(id => [id, tabElement(id)?.getBoundingClientRect().left ?? 0]));
+  }
+
+  // Keeps the dragged tab under the pointer, wherever its place in the strip is now.
+  function follow(x: number): void {
+    const element = pressed?.element;
+
+    if (element === undefined) {
+      return;
+    }
+
+    const natural = element.getBoundingClientRect().left - dragOffset;
+
+    dragOffset = x - pressed!.grab - natural;
+  }
+
+  function onTabPointerDown(event: PointerEvent, tab: TTab): void {
+    dropped = false;
+
+    if (!tab.own || event.button !== 0 || event.pointerType === "touch") {
+      return;
+    }
+
+    const element = event.currentTarget as HTMLElement;
+
+    pressed = { id: tab.id, pointerId: event.pointerId, startX: event.clientX, grab: event.clientX - element.getBoundingClientRect().left, element };
+    window.addEventListener("pointermove", onDragMove);
+    window.addEventListener("pointerup", onDragEnd);
+    window.addEventListener("pointercancel", cancelDrag);
+    window.addEventListener("keydown", onDragKey, true);
+  }
+
+  function onDragMove(event: PointerEvent): void {
+    if (pressed === null || event.pointerId !== pressed.pointerId) {
+      return;
+    }
+
+    // Let go outside the popup, where its release went unseen: it goes back where it was.
+    if (event.buttons === 0) {
+      cancelDrag();
+
+      return;
+    }
+
+    if (dragged === null) {
+      if (Math.abs(event.clientX - pressed.startX) < DRAG_START_PX) {
+        return;
+      }
+
+      dragged = pressed.id;
+      dragOrder = shown.map(list => list.id);
+    }
+
+    event.preventDefault();
+
+    // Near an edge of the strip, it scrolls on.
+    if (strip !== null) {
+      const bounds = strip.getBoundingClientRect();
+
+      strip.scrollLeft += event.clientX < bounds.left + FADE ? -8 : event.clientX > bounds.right - FADE ? 8 : 0;
+    }
+
+    // Its place: after every other tab whose middle its own middle has passed.
+    const order = dragOrder!;
+    const width = pressed.element.offsetWidth;
+    const middle = event.clientX - pressed.grab + width / 2;
+    const others = order.filter(id => id !== dragged);
+    const index = others.filter((id) => {
+      const rect = tabElement(id)?.getBoundingClientRect();
+
+      return rect !== undefined && rect.left + rect.width / 2 < middle;
+    }).length;
+    const next = moveInOrder(order, dragged, index);
+    const x = event.clientX;
+
+    if (next.join(" ") !== order.join(" ")) {
+      const before = lefts(order);
+
+      dragOrder = next;
+      void tick().then(() => {
+        slide(before);
+        follow(x);
+      });
+    }
+    else {
+      follow(x);
+    }
+  }
+
+  function stopDragging(): void {
+    window.removeEventListener("pointermove", onDragMove);
+    window.removeEventListener("pointerup", onDragEnd);
+    window.removeEventListener("pointercancel", cancelDrag);
+    window.removeEventListener("keydown", onDragKey, true);
+
+    // Settles into its place.
+    settle(pressed?.element ?? null, dragOffset);
+    pressed = null;
+    dragged = null;
+    dragOrder = null;
+    dragOffset = 0;
+  }
+
+  function onDragEnd(event: PointerEvent): void {
+    if (pressed === null || event.pointerId !== pressed.pointerId) {
+      return;
+    }
+
+    // Set together once a drag starts; read before they're cleared.
+    const order = dragOrder;
+    const id = dragged;
+
+    stopDragging();
+
+    if (order !== null && id !== null) {
+      dropped = true;
+      onreorder(order);
+      announce(id, order);
+    }
+  }
+
+  // Canceled, or Escape: it goes back where it was, and letting go of it after isn't a click on it.
+  function cancelDrag(): void {
+    dropped = dragged !== null;
+    stopDragging();
+  }
+
+  function onDragKey(event: KeyboardEvent): void {
+    if (event.key === "Escape" && dragged !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelDrag();
+    }
+  }
+
+  $effect(() => () => cancelDrag());
+
+  function announce(id: string, order: ReadonlyArray<string>): void {
+    announcement = "";
+    void tick().then(() => (announcement = i18n.t("lists.movedTab", [String(order.indexOf(id) + 1), String(order.length)])));
+  }
+
+  // Alt+arrows move a list's tab one place along, as they move a to-do.
+  function moveTab(id: string, delta: -1 | 1): void {
+    const order = shown.map(list => list.id);
+    const from = order.indexOf(id);
+    const next = moveInOrder(order, id, from + delta);
+
+    if (next.join(" ") !== order.join(" ")) {
+      onreorder(next);
+      announce(id, next);
+      void tick().then(() => reveal(id));
+    }
+  }
 
   $effect(() => {
     // Measure again whenever the tabs or the new-list field change what's in the strip.
@@ -198,7 +387,8 @@
   // whenever it changes some other way: a shortcut, a chip, or the lists loading.
   // Storage refreshes hand over new but equal lists, which mustn't undo scrolling by hand: only
   // a change in which tabs there are counts.
-  const tabIds = $derived(tabs.map(tab => tab.id).join(" "));
+  // Nor does a tab moving along (dragged, or with Alt+arrows): the set of them, not their order.
+  const tabIds = $derived(tabs.map(tab => tab.id).toSorted().join(" "));
 
   $effect(() => {
     void tabIds;
@@ -214,11 +404,24 @@
   }
 
   // Arrow keys move between tabs, as in the WAI-ARIA tabs pattern; right to left, they swap.
+  // With Alt, a list's tab moves along instead.
   function onkeydown(event: KeyboardEvent, index: number): void {
     const last = tabs.length - 1;
     const forward = index === last ? 0 : index + 1;
     const back = index === 0 ? last : index - 1;
     const rtl = getComputedStyle(event.currentTarget as Element).direction === "rtl";
+    const tab = tabs[index]!;
+
+    if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      event.preventDefault();
+
+      if (tab.own) {
+        moveTab(tab.id, (event.key === "ArrowRight") !== rtl ? 1 : -1);
+      }
+
+      return;
+    }
+
     const next = { ArrowRight: rtl ? back : forward, ArrowLeft: rtl ? forward : back, Home: 0, End: last }[event.key];
 
     if (next !== undefined) {
@@ -314,7 +517,15 @@
           {#snippet child({ props })}
             <button
               {...mergeProps(props, {
+                onpointerdown: (event: PointerEvent) => onTabPointerDown(event, tab),
                 onclick: (event: MouseEvent) => {
+                  // A click that ends a drag does nothing more; from the keyboard, it's a click.
+                  if (event.detail > 0 && dropped) {
+                    dropped = false;
+
+                    return;
+                  }
+
                   if (selected) {
                     tabMenuAnchor = event.currentTarget as HTMLElement;
                     tabMenuOpen = true;
@@ -333,14 +544,19 @@
               aria-controls="todo-sheet"
               aria-haspopup={selected ? "menu" : undefined}
               aria-expanded={selected ? tabMenuOpen : undefined}
+              aria-keyshortcuts={tab.own ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
               tabindex={selected ? 0 : -1}
               class={[
                 "flex max-w-36 shrink-0 items-center gap-0.5 rounded-t-md border-2 border-b-0 border-border px-2.5 pt-1 pb-1 font-hand text-[18px] leading-none font-bold outline-none focus-visible:focus-ring",
                 selected ? "translate-y-(--tab-join) bg-sheet pb-[6px] shadow-[inset_0_3px_0_var(--primary)]" : "bg-sheet-back text-muted-foreground hover:text-foreground",
                 // Nothing left to do there (empty, or all done): the tab steps back.
                 counted.open === 0 && !selected && "border-border/50 opacity-60",
+                // Dragged, it rides above the others, under the pointer.
+                dragged === tab.id && "relative z-20 cursor-grabbing opacity-100 shadow-sticker",
               ]}
+              style:transform={dragged === tab.id ? `translateX(${dragOffset}px)` : undefined}
               data-quiet={counted.open === 0 ? "" : undefined}
+              data-dragging={dragged === tab.id ? "" : undefined}
               title={tabTitle(tab, sorted)}
             >
               <span class="min-w-0 truncate py-px pr-0.5">{tab.label}</span>
@@ -415,6 +631,8 @@
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   {/if}
+
+  <span class="sr-only" role="status">{announcement}</span>
 
   {#if adding}
     <input

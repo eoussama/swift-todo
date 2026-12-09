@@ -59,6 +59,7 @@ lists:
   kept: Kept on this device
   hiddenToast: Hid “$1”. Settings › Lists shows it again.
   archivedToast: Archived “$1”. Settings › Lists brings it back.
+  movedTab: Moved to place $1 of $2.
   confirm:
     complete:
       title: Mark all as done?

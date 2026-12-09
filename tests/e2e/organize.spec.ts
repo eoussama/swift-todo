@@ -554,3 +554,58 @@ test.describe("lists put away", () => {
     await expect(popup.locator("[data-chip=sync]")).toHaveCount(0);
   });
 });
+
+test.describe("moving tabs", () => {
+  test("drags a list's tab into place, or moves it with Alt+arrows, and All, Today and the Inbox stay first", async ({ popup, openPopup }) => {
+    for (const name of ["One", "Two", "Three"]) {
+      await popup.getByRole("button", { name: "New list" }).click();
+      await popup.keyboard.type(name);
+      await popup.keyboard.press("Enter");
+    }
+
+    const names = async (page = popup): Promise<Array<string>> => (await page.getByRole("tab").allTextContents()).map(text => text.trim());
+
+    await expect.poll(names).toEqual(["All", "Today", "Inbox", "One", "Two", "Three"]);
+
+    // Dragged past Three's middle.
+    const one = (await popup.getByRole("tab", { name: "One" }).boundingBox())!;
+    const three = (await popup.getByRole("tab", { name: "Three" }).boundingBox())!;
+
+    await popup.mouse.move(one.x + one.width / 2, one.y + one.height / 2);
+    await popup.mouse.down();
+    await popup.mouse.move(three.x + three.width - 4, one.y + one.height / 2, { steps: 12 });
+    await expect(popup.getByRole("tab", { name: "One" })).toHaveAttribute("data-dragging", "");
+    await popup.mouse.up();
+    await expect.poll(names).toEqual(["All", "Today", "Inbox", "Two", "Three", "One"]);
+    // It was a drag, not a click: Three stays open, with no menu.
+    await expect(popup.getByRole("tab", { name: "Three" })).toHaveAttribute("aria-selected", "true");
+    await expect(popup.getByRole("menu")).toHaveCount(0);
+
+    // Escape puts a dragged tab back.
+    const two = (await popup.getByRole("tab", { name: "Two" }).boundingBox())!;
+
+    await popup.mouse.move(two.x + 10, two.y + 10);
+    await popup.mouse.down();
+    await popup.mouse.move(two.x + 200, two.y + 10, { steps: 8 });
+    await popup.keyboard.press("Escape");
+    await popup.mouse.up();
+    await expect.poll(names).toEqual(["All", "Today", "Inbox", "Two", "Three", "One"]);
+
+    // With the keyboard, and said.
+    await popup.getByRole("tab", { name: "Three" }).focus();
+    await popup.keyboard.press("Alt+ArrowLeft");
+    await expect.poll(names).toEqual(["All", "Today", "Inbox", "Three", "Two", "One"]);
+    await expect(popup.getByRole("status").filter({ hasText: "Moved to place 1 of 3." })).toBeAttached();
+    await expect(popup.getByRole("tab", { name: "Three" })).toBeFocused();
+    await popup.keyboard.press("Alt+ArrowLeft");
+    await expect.poll(names).toEqual(["All", "Today", "Inbox", "Three", "Two", "One"]);
+
+    // The views that aren't lists don't move.
+    await popup.getByRole("tab", { name: "Three" }).press("Home");
+    await popup.keyboard.press("Alt+ArrowRight");
+    await expect.poll(names).toEqual(["All", "Today", "Inbox", "Three", "Two", "One"]);
+
+    // Kept.
+    await expect.poll(async () => names(await openPopup())).toEqual(["All", "Today", "Inbox", "Three", "Two", "One"]);
+  });
+});

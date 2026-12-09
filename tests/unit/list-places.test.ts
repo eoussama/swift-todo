@@ -3,7 +3,7 @@ import type { TList } from "~/lib/todos/lists";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_SYNC_LIMITS } from "~/lib/todos/limits";
-import { encodeLists, encodeListState, openLists, parseLists, shownLists, withListState } from "~/lib/todos/lists";
+import { encodeLists, encodeListState, moveInOrder, openLists, parseLists, reorderShown, shownLists, withListState } from "~/lib/todos/lists";
 import { DEVICE_LISTS_KEY, readDeviceLists } from "~/lib/todos/sync-repository";
 import { TodoStore } from "~/lib/todos/todos.svelte";
 import { activeTodos, filterTodos, resolveFilter } from "~/lib/todos/view";
@@ -66,6 +66,24 @@ describe("lists put away", () => {
     expect(view("today")).toEqual(["a", "b", "c", "e"]);
     // The Inbox has the to-dos of lists that are gone, not of those put away.
     expect(view("inbox")).toEqual(["a", "e"]);
+  });
+
+  it("reorders the lists on show, leaving the others where they are", () => {
+    const more: Array<TList> = [work, home, { id: "play01", name: "Play", emoji: null }, old, { id: "read01", name: "Read", emoji: null }];
+
+    expect(reorderShown(more, ["read01", "work01", "play01"]).map(list => list.id)).toEqual(["read01", "home01", "work01", "old001", "play01"]);
+    // Anything but the lists on show, each once, changes nothing.
+    expect(reorderShown(more, ["read01", "work01"])).toEqual(more);
+    expect(reorderShown(more, ["read01", "read01", "work01"])).toEqual(more);
+    expect(reorderShown(more, ["read01", "home01", "work01"])).toEqual(more);
+  });
+
+  it("moves an ID along an order, within its ends", () => {
+    expect(moveInOrder(["a", "b", "c"], "a", 2)).toEqual(["b", "c", "a"]);
+    expect(moveInOrder(["a", "b", "c"], "c", 0)).toEqual(["c", "a", "b"]);
+    expect(moveInOrder(["a", "b", "c"], "b", -3)).toEqual(["b", "a", "c"]);
+    expect(moveInOrder(["a", "b", "c"], "b", 9)).toEqual(["a", "c", "b"]);
+    expect(moveInOrder(["a", "b"], "z", 0)).toEqual(["a", "b"]);
   });
 });
 
@@ -280,6 +298,26 @@ describe("store lists", () => {
 
     await store.setListState("work01", null);
     expect(store.active).toHaveLength(1);
+  });
+
+  it("reorders the lists on show right away, and only when the order changed", async () => {
+    const device = createDevice();
+    const store = new TodoStore(device.repository);
+    const save = vi.spyOn(device.repository, "saveLists");
+
+    await device.repository.saveLists([work, home, { id: "play01", name: "Play", emoji: null }]);
+    await store.refresh();
+    save.mockClear();
+
+    const saving = store.reorderLists(["play01", "work01"]);
+
+    expect(store.lists.map(list => list.id)).toEqual(["play01", "home01", "work01"]);
+    await saving;
+    expect(save).toHaveBeenCalledOnce();
+
+    await store.reorderLists(["play01", "work01"]);
+    await store.reorderLists(["work01"]);
+    expect(save).toHaveBeenCalledOnce();
   });
 
   it("says when putting a list away couldn't be saved", async () => {

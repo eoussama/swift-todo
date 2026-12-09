@@ -568,6 +568,7 @@
       onsort={(filter, sort) => void store.setSort(filter, sort)}
       onDevice={id => store.isDeviceList(id)}
       syncAvailable={store.status.mode === "sync"}
+      onreorder={order => void store.reorderLists(order)}
     />
 
     <!-- Two stacked sheets, like the icon: a tilted one behind, the notepad page in front. -->
