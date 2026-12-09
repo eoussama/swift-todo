@@ -21,11 +21,11 @@ Swift TODO is a browser extension for jotting down things to do on the fly. Clic
 - To do, in progress and done, each in its own section, with stages of your own under each.
 - Sort each list by hand, by newest or oldest, by due date, or A to Z.
 - Attach files and screenshots by pasting or dropping them on a to-do, kept on the device.
-- Sort them into lists, and tag them with `#words`.
+- Sort them into lists, and tag them with `#words`. Drag the lists' tabs into order, hide or archive a list, or keep one on this device only.
 - Give them dates and repeats by typing naturally ("call Sam tomorrow 3pm", "water plants every 3 days"), with optional reminders and a toolbar badge for what's due.
 - A Today view, and a focus mode with a timer, one to-do at a time.
 - Add selected text from any page with a right-click, linked back to the page.
-- Export to JSON, Markdown or CSV, and import a backup.
+- Export to JSON, Markdown or CSV, and import a backup that brings everything back as it was: to-dos, lists, the trash, settings and attachments.
 - Six skins (Notepad, Sticky board, Chalkboard, Scroll, Minimal and Aurora), each in light and dark, with eight accent colors, and to-dos written in each skin's own hand.
 - Synced across your devices through your browser account, with no sign-up and no server of ours.
 - No limit on the number of to-dos. Browser sync holds a few hundred; past that, new to-dos are kept on the device, and you choose which ones stay synced. When sync isn't available, everything is kept on the device.

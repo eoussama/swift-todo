@@ -4,6 +4,33 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Hide or archive a list** from its tab's menu. Hidden, a list has no tab, but its to-dos still show in All and Today, remind and count. Archived, it's put away, to-dos and all: they leave every view, the badge and reminders. Both can be undone right away, and Settings › Lists brings them back.
+- **Keep a list on this device** from its tab's menu, after confirming: its to-dos stop syncing, and new ones added to it here, or moved into it, stay here too. A to-do moved out of it syncs like the rest of its new list, unless it was kept on the device by hand; syncing the list again leaves those kept by hand on the device too. A cloud mark on the tab says so, and the same menu syncs the list again.
+- **Drag a list's tab** along the strip to put it elsewhere among the lists, or move it with <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd>. All, Today and the Inbox stay first.
+- **Already there?** While a to-do is being written, a note under the input says when an open to-do with the same text is already on this list, or in which list it is. It can still be added.
+- A tab's tooltip says how many to-dos are left there.
+
+### Changed
+
+- **A backup has everything**, and importing it brings everything back as it was: lists hidden or archived, the trash, the files attached on this device, the open tab, folded sections, tips already seen and lists kept on this device. Adding a backup to your to-dos takes its settings too now: its sorts, and its stages alongside your own (one with the same name under the same status is the same stage). Replacing your to-dos with their own backup moves their files to the copies imported, rather than storing them twice. The import says how many to-dos went back to the trash, and which files didn't fit or couldn't be saved; exporting a backup too big to import again whole says so. Older backups still import.
+- Checking off the last to-do celebrates with confetti alone; the progress bar no longer bounces.
+- Settings slide back out to the right when they close, as they slid in.
+
+### Fixed
+
+- A right-click with a menu open opens the menu of what's under the pointer (another to-do, or a tab) instead of the browser's own.
+- Clicking a tab while its menu is open closes the menu, instead of opening it again.
+- Removing a to-do's date in its full form takes the time away with it.
+- A to-do's arrow stays at the far end of its line after the row was edited and left with a click elsewhere, instead of staying clear of buttons that no longer show.
+
+### Security
+
+- Updated cross-spawn, node-forge and minimatch, used only to build and test, past their published advisories.
+
 ## [2.1.2] - 2026-11-27
 
 ### Added
@@ -131,6 +158,7 @@ A full rewrite.
 
 First stable release, for Chrome.
 
+[Unreleased]: https://github.com/eoussama/swift-todo/compare/v2.1.2...HEAD
 [2.1.2]: https://github.com/eoussama/swift-todo/compare/v2.1.0...v2.1.2
 [2.1.0]: https://github.com/eoussama/swift-todo/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/eoussama/swift-todo/compare/v1.1.1...v2.0.0
