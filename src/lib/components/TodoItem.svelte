@@ -148,11 +148,12 @@
   let nearEnd = $state(false);
 
   // The line's end makes room for the buttons showing over it (less their fade), or keeps its margin.
-  let hovered = $state(false);
-  let keyboardFocus = $state(false);
+  // Whether they show is left to CSS (hover, keyboard focus), as it is for the buttons themselves:
+  // the pointer's own enter and leave events go missing when what was under it is taken away (the
+  // text, as editing starts), which would leave the room kept, and the arrow off the line's end.
   let actionsWidth = $state(0);
   const LINE_END = 12;
-  const endRoom = $derived(hovered || keyboardFocus || menuOpen ? Math.max(LINE_END, actionsWidth - 12) : LINE_END);
+  const actionsRoom = $derived(Math.max(LINE_END, actionsWidth - 12));
 
   // Cut short to one line, the text gets a chevron chip that opens it up in place, and folds it back.
   let textEl = $state<HTMLElement | null>(null);
@@ -203,6 +204,7 @@
 
   // The list finds rows through `data-todo-row`; element bindings go stale when the keyed list reorders.
   let row = $state<HTMLElement | null>(null);
+
   let editing = $state(false);
 
   // Right-clicked, the menu opens at the pointer instead of at its ⋯ button.
@@ -236,16 +238,25 @@
 
   // Opened from its arrow, a to-do folds back by itself a few seconds after it's left alone:
   // not while the pointer is over it, it has the keyboard focus, or it's being edited or its menu is open.
+  // CSS knows where the pointer and the focus are, so the row asks it now and then.
   const FOLD_AFTER_MS = 4_000;
+  const FOLD_CHECK_MS = 250;
 
   $effect(() => {
-    if (!expanded || hovered || keyboardFocus || editing || menuOpen) {
+    if (!expanded || editing || menuOpen) {
       return;
     }
 
-    const timer = setTimeout(() => (expanded = false), FOLD_AFTER_MS);
+    let alone = 0;
+    const timer = setInterval(() => {
+      alone = row?.matches(":hover, :focus-visible, :has(:focus-visible)") === true ? 0 : alone + FOLD_CHECK_MS;
 
-    return () => clearTimeout(timer);
+      if (alone >= FOLD_AFTER_MS) {
+        expanded = false;
+      }
+    }, FOLD_CHECK_MS);
+
+    return () => clearInterval(timer);
   });
 
   const syncState = $derived(syncStateOf(todo, syncAvailable));
@@ -576,13 +587,7 @@
     }
   }}
   data-dropping={dropping ? "" : undefined}
-  onpointerenter={() => (hovered = true)}
-  onpointerleave={() => {
-    nearEnd = false;
-    hovered = false;
-  }}
-  onfocusin={() => (keyboardFocus = row?.matches(":focus-visible, :has(:focus-visible)") ?? false)}
-  onfocusout={() => (keyboardFocus = false)}
+  onpointerleave={() => (nearEnd = false)}
 >
   <div class="flex w-10 shrink-0 justify-center pt-[11px]">
     <Checkbox
@@ -642,13 +647,24 @@
       at its far end slides along.
     -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-    <p bind:this={paragraph} data-todo-line class={["min-w-0 flex-1 py-[11px] pl-3 text-[0px] leading-[0px] written transition-[padding] duration-200 ease-out [overflow-wrap:anywhere]", !concealed && "cursor-text"]} style:padding-right="{endRoom}px" onclick={() => {
-      // Hidden text stays hidden from a stray click; Enter, F2 or the Edit button still edit it.
-      // Dragging across the text selects it (to copy, say) rather than editing.
-      if (!concealed && (window.getSelection()?.isCollapsed ?? true)) {
-        void startEdit();
-      }
-    }}>
+    <p
+      bind:this={paragraph}
+      data-todo-line
+      class={[
+        "min-w-0 flex-1 py-[11px] pl-3 text-[0px] leading-[0px] written transition-[padding] duration-200 ease-out [overflow-wrap:anywhere]",
+        "group-hover/row:pr-(--actions-room) group-focus-visible/row:pr-(--actions-room) group-has-[:focus-visible]/row:pr-(--actions-room)",
+        menuOpen ? "pr-(--actions-room)" : "pr-3",
+        !concealed && "cursor-text",
+      ]}
+      style:--actions-room="{actionsRoom}px"
+      onclick={() => {
+        // Hidden text stays hidden from a stray click; Enter, F2 or the Edit button still edit it.
+        // Dragging across the text selects it (to copy, say) rather than editing.
+        if (!concealed && (window.getSelection()?.isCollapsed ?? true)) {
+          void startEdit();
+        }
+      }}
+    >
       {#if todo.pinned}
         {@render chip(i18n.t("menu.unpin"), () => onpinned(false), pinChip, [MARK, "mr-1 first:-ml-1 text-muted-foreground"], "pin", "P")}
       {/if}

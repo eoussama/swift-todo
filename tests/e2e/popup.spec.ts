@@ -150,6 +150,60 @@ test.describe("everyday use", () => {
     await expect.poll(height).toBe(45);
   });
 
+  test("keeps the arrow at the line's end whenever the row's buttons are gone", async ({ popup }) => {
+    const text = "Pick up the dry cleaning, then call the plumber about the kitchen sink, and book a table at the new place";
+    const first = popup.locator("[data-todo-row]").first();
+    // With nothing showing over the row, the arrow ends 12px short of the row's end, as the line does.
+    const gap = async (): Promise<number> => first.evaluate((element) => {
+      const arrow = element.querySelector("[data-chip=more]")!.getBoundingClientRect();
+
+      return Math.round(element.getBoundingClientRect().right - arrow.right);
+    });
+    const away = async (): Promise<void> => {
+      await popup.mouse.move(5, 5);
+      await settled(popup);
+    };
+
+    // Added to a new list, with the pointer resting where the row shows up.
+    await popup.getByRole("button", { name: "New list" }).click();
+    await popup.keyboard.type("Fresh");
+    await popup.keyboard.press("Enter");
+
+    const sheet = (await popup.locator("#todo-sheet").boundingBox())!;
+
+    await popup.mouse.move(sheet.x + sheet.width - 40, sheet.y + 70);
+    await popup.getByLabel("New to-do").fill(text);
+    await popup.getByLabel("New to-do").press("Enter");
+    await expect(first.locator("[data-chip=more]")).toBeVisible();
+    await away();
+    expect(await gap()).toBe(12);
+
+    // Edited, then left by clicking elsewhere: the text under the pointer went away as editing began.
+    await first.locator("[data-todo-text]").click();
+    await popup.keyboard.type(" again");
+    await popup.getByLabel("New to-do").click();
+    await expect(popup.getByLabel("Edit to-do")).toHaveCount(0);
+    await settled(popup);
+    expect(await gap()).toBe(12);
+
+    // Edited, then left with Escape, and its menu closed.
+    await first.locator("[data-todo-text]").click();
+    await popup.keyboard.press("Escape");
+    await popup.getByLabel("New to-do").focus();
+    await away();
+    expect(await gap()).toBe(12);
+    await first.locator("[data-todo-text]").click({ button: "right" });
+    await popup.keyboard.press("Escape");
+    await popup.getByLabel("New to-do").focus();
+    await away();
+    expect(await gap()).toBe(12);
+
+    // Over the row, it makes way for the buttons instead.
+    await first.hover();
+    await settled(popup);
+    expect(await gap()).toBeGreaterThan(40);
+  });
+
   test("folds an opened to-do back a few seconds after it's left alone", async ({ popup }) => {
     const text = "Pick up the dry cleaning, then call the plumber about the kitchen sink, and book a table at the new place";
     const height = async (): Promise<number> => Math.round((await row(popup, text).boundingBox())!.height);
