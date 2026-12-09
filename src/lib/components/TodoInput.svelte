@@ -1,6 +1,5 @@
 <script lang="ts">
   import CalendarIcon from "@lucide/svelte/icons/calendar";
-  import CopyIcon from "@lucide/svelte/icons/copy";
   import PencilLineIcon from "@lucide/svelte/icons/pencil-line";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import RepeatIcon from "@lucide/svelte/icons/repeat";
@@ -332,8 +331,8 @@
         </div>
       {/if}
       {#if already !== null}
-        <p class="flex min-w-0 items-center gap-1 rounded-full border-2 border-border bg-sheet px-2 py-0.5 text-[12px] font-extrabold text-warning shadow-sticker-sm" data-duplicate aria-hidden="true">
-          <CopyIcon class="size-3.5 shrink-0" />
+        <!-- Its words alone, centered in it: the same height as the chip beside it. -->
+        <p class="flex h-[26px] min-w-0 items-center rounded-full border-2 border-border bg-sheet px-2.5 text-[12px] leading-none font-extrabold text-warning shadow-sticker-sm" data-duplicate aria-hidden="true">
           <span class="truncate">{already}</span>
         </p>
       {/if}

@@ -672,6 +672,8 @@ test.describe("duplicates", () => {
 
     await input.fill("buy  MILK");
     await expect(notice).toHaveText("Already in “Inbox”");
+    // Its words alone.
+    await expect(notice.locator("svg")).toHaveCount(0);
     await expect(popup.getByRole("status").filter({ hasText: "Already in “Inbox”" })).toBeAttached();
 
     await popup.getByRole("tab", { name: "All" }).click();
