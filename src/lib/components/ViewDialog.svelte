@@ -166,6 +166,13 @@
   let timePartial = $state(false);
   // A part-time only matters while there's a date to go with it; with the date removed, the time goes too.
   const timeBlocked = $derived(timePartial && isDue(draftDate));
+
+  // The date removed takes its time with it, rather than leaving it in the field, unused.
+  $effect.pre(() => {
+    if (draftDate === "") {
+      draftTime = "";
+    }
+  });
   // A monthly rule's day ("1M@31") comes from the due date, so it's left out of the choice.
   const currentRepeat = $derived(baseRule(todo?.repeat ?? null));
   // The presets, plus the to-do's own rule when it's a custom one, so it can be kept.

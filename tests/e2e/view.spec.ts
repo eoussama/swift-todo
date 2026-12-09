@@ -144,6 +144,29 @@ test.describe("view in full", () => {
     await expect.poll(async () => Object.keys((await stored(storage, "Send the invoice")) ?? {}).filter(key => ["l", "w", "r", "s", "y"].includes(key))).toEqual([]);
   });
 
+  test("takes the time away with the date", async ({ popup }) => {
+    await addTodos(popup, "Call the bank tomorrow 3pm");
+
+    const call = row(popup, "Call the bank");
+    const dialog = popup.getByRole("dialog", { name: "To-do" });
+    const time = dialog.getByRole("group", { name: "Time" });
+
+    await rowAction(call, "View in full");
+    await dialog.getByRole("button", { name: "Edit" }).click();
+    await expect(time).toContainText("03");
+
+    // Removed, the date leaves no time behind in its field.
+    await dialog.getByRole("button", { name: /^Date: / }).click();
+    await popup.getByRole("button", { name: "Remove date" }).click();
+    await expect(time.getByRole("spinbutton").first()).toHaveAttribute("aria-disabled", "true");
+    await expect(time).not.toContainText(/\d/);
+
+    // A new date starts without one.
+    await dialog.getByRole("button", { name: /^Date: / }).click();
+    await popup.locator("[data-bits-day]:not([data-outside-month])").first().click();
+    await expect(time).not.toContainText(/\d/);
+  });
+
   test("opens with V on a row, and Escape leaves editing before closing", async ({ popup }) => {
     const input = popup.getByLabel("New to-do");
 
