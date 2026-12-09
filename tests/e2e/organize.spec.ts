@@ -560,7 +560,8 @@ test.describe("lists put away", () => {
     await popup.getByRole("menuitem", { name: "Keep on this device" }).click();
     await popup.getByRole("dialog").getByRole("button", { name: "Keep on this device" }).click();
     await expect(tab).toHaveAccessibleName(/Kept on this device/);
-    await expect(tab).toHaveAttribute("title", /Kept on this device/);
+    await tab.hover();
+    await expect(popup.locator("[data-slot=tooltip-content]")).toContainText("Kept on this device");
     await expect(row(popup, "Diary").locator("[data-chip=sync]")).toBeVisible();
 
     await popup.getByLabel("New to-do").fill("Dreams");
@@ -633,14 +634,25 @@ test.describe("tab tooltips", () => {
   test("say how much is left to do there", async ({ popup }) => {
     await addTodos(popup, "One", "Two");
 
-    const inbox = popup.getByRole("tab", { name: "Inbox" });
+    // The app's own tooltip, as on its icon buttons.
+    const tooltip = async (name: string): Promise<string> => {
+      await popup.mouse.move(0, 300);
+      await popup.getByRole("tab", { name }).hover();
 
-    await expect(inbox).toHaveAttribute("title", "Inbox · 2 to-dos left");
+      const content = popup.locator("[data-slot=tooltip-content]").filter({ hasText: `${name} ·` });
+
+      await expect(content).toBeVisible();
+
+      return (await content.textContent())!.trim();
+    };
+
+    expect(await tooltip("Inbox")).toBe("Inbox · 2 to-dos left");
     await row(popup, "One").getByRole("checkbox").click();
-    await expect(inbox).toHaveAttribute("title", "Inbox · 1 to-do left");
+    expect(await tooltip("Inbox")).toBe("Inbox · 1 to-do left");
     await row(popup, "Two").getByRole("checkbox").click();
-    await expect(inbox).toHaveAttribute("title", "Inbox · All done");
-    await expect(popup.getByRole("tab", { name: "Today" })).toHaveAttribute("title", "Today · Nothing here yet");
+    expect(await tooltip("Inbox")).toBe("Inbox · All done");
+    expect(await tooltip("Today")).toBe("Today · Nothing here yet");
+    await expect(popup.getByRole("tab", { name: "Inbox" })).not.toHaveAttribute("title");
   });
 });
 

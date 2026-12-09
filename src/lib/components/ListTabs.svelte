@@ -542,75 +542,79 @@
       >
         <ContextMenu.Trigger>
           {#snippet child({ props })}
-            <button
-              {...mergeProps(props, {
-                onpointerdown: (event: PointerEvent) => onTabPointerDown(event, tab),
-                onclick: (event: MouseEvent) => {
-                  // On the open tab, a click that closes a menu (its own, or another's) only closes it,
-                  // rather than open its menu again; another tab still opens. A click that ends a drag
-                  // does nothing more. From the keyboard, it's a click.
-                  // A tab's right-click menu goes, whichever tab is clicked.
-                  if (event.detail > 0) {
-                    contextFor = null;
-                  }
+            <!-- Its name, what's left there, its sort and whether it's kept here, in the app's own tooltip. -->
+            <Tip label={tabTitle(tab, counted, sorted)} side="bottom">
+              {#snippet children(tip)}
+                <button
+                  {...mergeProps(mergeProps(props, tip), {
+                    onpointerdown: (event: PointerEvent) => onTabPointerDown(event, tab),
+                    onclick: (event: MouseEvent) => {
+                      // On the open tab, a click that closes a menu (its own, or another's) only closes it,
+                      // rather than open its menu again; another tab still opens. A click that ends a drag
+                      // does nothing more. From the keyboard, it's a click.
+                      // A tab's right-click menu goes, whichever tab is clicked.
+                      if (event.detail > 0) {
+                        contextFor = null;
+                      }
 
-                  if (event.detail > 0 && ((menuWasOpen && selected) || dropped)) {
-                    menuWasOpen = false;
-                    dropped = false;
+                      if (event.detail > 0 && ((menuWasOpen && selected) || dropped)) {
+                        menuWasOpen = false;
+                        dropped = false;
 
-                    return;
-                  }
+                        return;
+                      }
 
-                  if (selected) {
-                    tabMenuAnchor = event.currentTarget as HTMLElement;
-                    tabMenuOpen = true;
-                    hints.done("tabs");
-                  }
-                  else {
-                    select(index);
-                  }
-                },
-                onkeydown: (event: KeyboardEvent) => onkeydown(event, index),
-              })}
-              type="button"
-              role="tab"
-              id="tab-{tab.id}"
-              aria-selected={selected}
-              aria-controls="todo-sheet"
-              aria-haspopup={selected ? "menu" : undefined}
-              aria-expanded={selected ? tabMenuOpen : undefined}
-              aria-keyshortcuts={tab.own ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
-              tabindex={selected ? 0 : -1}
-              class={[
-                "flex max-w-36 shrink-0 items-center gap-0.5 rounded-t-md border-2 border-b-0 border-border px-2.5 pt-1 pb-1 font-hand text-[18px] leading-none font-bold outline-none focus-visible:focus-ring",
-                selected && "translate-y-(--tab-join) pb-[6px] shadow-[inset_0_3px_0_var(--primary)]",
-                // With a menu open for it, it's lit up, like a row with the focus.
-                target ? "bg-(--row-focus) text-foreground" : selected ? "bg-sheet" : "bg-sheet-back text-muted-foreground hover:text-foreground",
-                // Nothing left to do there (empty, or all done): the tab steps back.
-                counted.open === 0 && !selected && !target && "border-border/50 opacity-60",
-                // Dragged, it rides above the others, under the pointer.
-                dragged === tab.id && "relative z-20 cursor-grabbing opacity-100 shadow-sticker",
-              ]}
-              style:transform={dragged === tab.id ? `translateX(${dragOffset}px)` : undefined}
-              data-quiet={counted.open === 0 ? "" : undefined}
-              data-menu-target={target ? "" : undefined}
-              title={tabTitle(tab, counted, sorted)}
-              data-dragging={dragged === tab.id ? "" : undefined}
-            >
-              <span class="min-w-0 truncate py-px pr-0.5">{tab.label}</span>
-              {#if isKept(tab)}
-                <!-- Kept on this device: its to-dos don't sync. -->
-                <CloudOffIcon class="ml-0.5 size-3 shrink-0 opacity-60" aria-hidden="true" data-kept />
-                <span class="sr-only">, {i18n.t("lists.kept")}</span>
-              {/if}
-              {#if sorted !== "manual"}
-                {@const SortIcon = SORT_ICONS[sorted]}
-                <!-- Sorted some other way than by hand, which is why its to-dos don't drag. -->
-                <SortIcon class="ml-0.5 size-3 shrink-0 opacity-60" aria-hidden="true" />
-                <span class="sr-only">, {i18n.t("lists.sort.sorted", [sortLabel(sorted)])}</span>
-              {/if}
-              {#if selected}<ChevronDownIcon class="-mr-1.5 size-3.5 shrink-0 opacity-70" aria-hidden="true" />{/if}
-            </button>
+                      if (selected) {
+                        tabMenuAnchor = event.currentTarget as HTMLElement;
+                        tabMenuOpen = true;
+                        hints.done("tabs");
+                      }
+                      else {
+                        select(index);
+                      }
+                    },
+                    onkeydown: (event: KeyboardEvent) => onkeydown(event, index),
+                  })}
+                  type="button"
+                  role="tab"
+                  id="tab-{tab.id}"
+                  aria-selected={selected}
+                  aria-controls="todo-sheet"
+                  aria-haspopup={selected ? "menu" : undefined}
+                  aria-expanded={selected ? tabMenuOpen : undefined}
+                  aria-keyshortcuts={tab.own ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
+                  tabindex={selected ? 0 : -1}
+                  class={[
+                    "flex max-w-36 shrink-0 items-center gap-0.5 rounded-t-md border-2 border-b-0 border-border px-2.5 pt-1 pb-1 font-hand text-[18px] leading-none font-bold outline-none focus-visible:focus-ring",
+                    selected && "translate-y-(--tab-join) pb-[6px] shadow-[inset_0_3px_0_var(--primary)]",
+                    // With a menu open for it, it's lit up, like a row with the focus.
+                    target ? "bg-(--row-focus) text-foreground" : selected ? "bg-sheet" : "bg-sheet-back text-muted-foreground hover:text-foreground",
+                    // Nothing left to do there (empty, or all done): the tab steps back.
+                    counted.open === 0 && !selected && !target && "border-border/50 opacity-60",
+                    // Dragged, it rides above the others, under the pointer.
+                    dragged === tab.id && "relative z-20 cursor-grabbing opacity-100 shadow-sticker",
+                  ]}
+                  style:transform={dragged === tab.id ? `translateX(${dragOffset}px)` : undefined}
+                  data-quiet={counted.open === 0 ? "" : undefined}
+                  data-menu-target={target ? "" : undefined}
+                  data-dragging={dragged === tab.id ? "" : undefined}
+                >
+                  <span class="min-w-0 truncate py-px pr-0.5">{tab.label}</span>
+                  {#if isKept(tab)}
+                    <!-- Kept on this device: its to-dos don't sync. -->
+                    <CloudOffIcon class="ml-0.5 size-3 shrink-0 opacity-60" aria-hidden="true" data-kept />
+                    <span class="sr-only">, {i18n.t("lists.kept")}</span>
+                  {/if}
+                  {#if sorted !== "manual"}
+                    {@const SortIcon = SORT_ICONS[sorted]}
+                    <!-- Sorted some other way than by hand, which is why its to-dos don't drag. -->
+                    <SortIcon class="ml-0.5 size-3 shrink-0 opacity-60" aria-hidden="true" />
+                    <span class="sr-only">, {i18n.t("lists.sort.sorted", [sortLabel(sorted)])}</span>
+                  {/if}
+                  {#if selected}<ChevronDownIcon class="-mr-1.5 size-3.5 shrink-0 opacity-70" aria-hidden="true" />{/if}
+                </button>
+              {/snippet}
+            </Tip>
           {/snippet}
         </ContextMenu.Trigger>
         <ContextMenu.Portal>
