@@ -12,13 +12,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Keep a list on this device** from its tab's menu, after confirming: its to-dos stop syncing, and new ones added to it here, or moved into it, stay here too. A to-do moved out of it syncs like the rest of its new list, unless it was kept on the device by hand; syncing the list again leaves those kept by hand on the device too. A cloud mark on the tab says so, and the same menu syncs the list again.
 - **Drag a list's tab** along the strip to put it elsewhere among the lists, or move it with <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd>. All, Today and the Inbox stay first.
 - **Already there?** While a to-do is being written, a note under the input says when an open to-do with the same text is already on this list, or in which list it is. It can still be added.
-- A tab's tooltip says how many to-dos are left there.
+- A tab's tooltip says how many to-dos are left there, in the app's own tooltip.
+- **Sort by when done**: "Recently done", under a tab's Sort by, puts the done to-dos most recently checked off first. A to-do notes when it's checked off from now on; one done before goes by when it last changed.
 
 ### Changed
 
 - **A backup has everything**, and importing it brings everything back as it was: lists hidden or archived, the trash, the files attached on this device, the open tab, folded sections, tips already seen and lists kept on this device. Adding a backup to your to-dos takes its settings too now: its sorts, and its stages alongside your own (one with the same name under the same status is the same stage). Replacing your to-dos with their own backup moves their files to the copies imported, rather than storing them twice. The import says how many to-dos went back to the trash, and which files didn't fit or couldn't be saved; exporting a backup too big to import again whole says so. Older backups still import.
 - Checking off the last to-do celebrates with confetti alone; the progress bar no longer bounces.
 - Settings slide back out to the right when they close, as they slid in.
+- A dialog keeps its title and its buttons in view; when the popup is too short for it, only what's between them scrolls.
+- **Edit in full** opens just the form: saving or canceling it closes it, rather than leaving the to-do open to read.
+- Settings › Lists shows where each list stands: an open eye while it has its tab, crossed out without one; an archive box, or a way back out of it while it's archived. Each button's tooltip says what a click does.
+- While a menu is open, the to-do or the tab it's for is lit up.
+- The note that a to-do is already there is its words alone, centered.
 
 ### Fixed
 
@@ -26,6 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Clicking a tab while its menu is open closes the menu, instead of opening it again.
 - Removing a to-do's date in its full form takes the time away with it.
 - A to-do's arrow stays at the far end of its line after the row was edited and left with a click elsewhere, instead of staying clear of buttons that no longer show.
+- Menus and their submenus stay whole in the popup, rather than spill past its edge: a tab's menu opens below the pointer, from where it slides into view, and a submenu with no room beside its menu goes over it.
+- Every icon-only button has a tooltip, the keyboard shortcuts' close button and a waiting file's remove button among them.
 
 ### Security
 
