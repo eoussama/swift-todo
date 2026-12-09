@@ -22,6 +22,22 @@ input:
     1: 1 character left
     n: $1 characters left
 
+search:
+  label: Search to-dos
+  start: Search to-dos
+  stop: Back to writing a to-do
+  placeholder: Search to-dos…
+  clear: Clear the search
+  found:
+    0: No to-dos found
+    1: 1 to-do found
+    n: $1 to-dos found
+  none: Nothing here matches “$1”
+  elsewhere:
+    1: 1 more in other lists
+    n: $1 more in other lists
+  everywhere: Search all lists
+
 empty:
   title: Nothing to do… yet
   body: Write your first to-do on the line above and press Enter.
@@ -553,6 +569,9 @@ shortcuts:
   focusInput:
     action: Jump to the input
     keys: /
+  search:
+    action: Search to-dos
+    keys: Ctrl+F
   navigate:
     action: Move between to-dos
     keys: ↑ / ↓ / Home / End

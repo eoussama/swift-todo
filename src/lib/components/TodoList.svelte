@@ -88,8 +88,9 @@
 
   // The section a to-do shows in: its status, or the one it was just checked off from.
   const sectionOf = (todo: TTodo): TZone | "done" => lingering.get(todo.id) ?? statusOf(todo);
-  // Each section in order (pinned first, then by the list's sort); positions are still shared across all lists.
-  const arranged = (section: TZone | "done"): Array<TTodo> => pinnedFirst(sortTodos(store.visible.filter(todo => sectionOf(todo) === section), store.sort));
+  // Each section in order (pinned first, then by the list's sort), of what the search found (all, when not searching);
+  // positions are still shared across all lists.
+  const arranged = (section: TZone | "done"): Array<TTodo> => pinnedFirst(sortTodos(store.found.filter(todo => sectionOf(todo) === section), store.sort));
 
   const done = $derived(arranged("done"));
   // To do has a title of its own once there's another section to tell it from.
@@ -449,8 +450,28 @@
   {/snippet}
 
   {#if zones.todo.length === 0 && zones.doing.length === 0 && done.length === 0}
-    <!-- Nothing left but the trash. -->
-    <p class="margin-line border-b border-rule bg-sheet py-[9px] pl-[52px] font-hand text-[21px] leading-[26px] font-bold text-muted-foreground">{store.todos.length > 0 ? i18n.t("lists.emptyList") : i18n.t("empty.title")}</p>
+    <!-- Nothing left but the trash, or nothing the search finds. -->
+    <p class="margin-line border-b border-rule bg-sheet py-[9px] pr-3 pl-[52px] font-hand text-[21px] leading-[26px] font-bold [overflow-wrap:anywhere] text-muted-foreground">
+      {store.query.trim() !== "" ? i18n.t("search.none", [store.query.trim()]) : store.todos.length > 0 ? i18n.t("lists.emptyList") : i18n.t("empty.title")}
+    </p>
+  {/if}
+
+  {#if store.foundElsewhere > 0}
+    <!-- The search finds more in other lists: All shows them with these. -->
+    <div class="margin-line flex min-h-11 shrink-0 items-center gap-2 border-b border-rule bg-sheet pr-2 pl-[52px] text-[13px] font-bold text-muted-foreground">
+      <span class="min-w-0 flex-1">{i18n.t("search.elsewhere", store.foundElsewhere)}</span>
+      <!-- It goes with the click: the search takes the focus back. -->
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={async () => {
+          await store.setFilter("all");
+          onexitup();
+        }}
+      >
+        {i18n.t("search.everywhere")}
+      </Button>
+    </div>
   {/if}
 
   {#if done.length > 0}

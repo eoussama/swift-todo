@@ -490,9 +490,9 @@
     }
   }
 
-  // Erases the done to-dos of the current view only.
+  // Erases the done to-dos of the current view only: the ones the search found, while searching.
   async function clearCompleted(): Promise<void> {
-    const removed = await store.clearCompleted(store.visible.filter(todo => todo.done).map(todo => todo.id));
+    const removed = await store.clearCompleted(store.found.filter(todo => todo.done).map(todo => todo.id));
 
     if (removed !== undefined && removed.length > 0) {
       offerUndo(i18n.t("toast.cleared", removed.length), async () => store.restore(removed));
@@ -518,6 +518,14 @@
     if (mod && (event.key === "?" || (event.key === "/" && event.shiftKey)) && !otherDialog(i18n.t("footer.shortcuts"))) {
       event.preventDefault();
       shortcutsOpen = !shortcutsOpen;
+
+      return;
+    }
+
+    // Ctrl+F (Cmd+F) searches the to-dos, even while typing one; again, it selects the search to change it.
+    if (mod && event.key.toLowerCase() === "f" && !event.shiftKey && document.querySelector("[role=dialog]") === null && input !== null) {
+      event.preventDefault();
+      void input.search();
 
       return;
     }
@@ -620,7 +628,19 @@
             onexit={() => setFocusing(false)}
           />
         {:else}
-          <TodoInput bind:this={input} bind:files={pendingFiles} {tags} duplicate={duplicateOf} onadd={add} ondetails={details} onnavigatedown={() => list?.focusFirst()} />
+          <TodoInput
+            bind:this={input}
+            bind:files={pendingFiles}
+            {tags}
+            duplicate={duplicateOf}
+            onadd={add}
+            ondetails={details}
+            onnavigatedown={() => list?.focusFirst()}
+            searching={store.searching}
+            onsearching={on => store.setSearching(on)}
+            bind:query={store.query}
+            found={store.found.length}
+          />
 
           <!-- Always there and empty at first, so turning a tag filter on is announced. -->
           <p class="sr-only" role="status">{store.tagFilter === null ? "" : i18n.t("tags.showing", [store.tagFilter])}</p>

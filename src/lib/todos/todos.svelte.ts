@@ -17,7 +17,7 @@ import { createListId, MAX_LISTS, normalizeEmoji, normalizeListName, openLists, 
 import { lastPosition } from "./ordering";
 import { DEFAULT_SORT, withSort } from "./sort";
 import { createStageId, MAX_STAGES_PER_STATUS, normalizeStageName, statusFields, statusOf } from "./status";
-import { activeTodos, BUILT_IN_FILTERS, filterTodos, resolveFilter } from "./view";
+import { activeTodos, BUILT_IN_FILTERS, filterTodos, resolveFilter, searchTodos } from "./view";
 
 
 
@@ -71,6 +71,10 @@ export class TodoStore {
   filter = $state<TListFilter>("all");
   /** Only to-dos with this tag, or `null` for all. */
   tagFilter = $state<string | null>(null);
+  /** Whether the input searches the to-dos instead of adding one. */
+  searching = $state(false);
+  /** What's searched for; blank shows every to-do. */
+  query = $state("");
 
   /** The filter in effect: the chosen one, or "all" when its list is gone or put away. */
   readonly activeFilter = $derived(resolveFilter(this.filter, this.lists));
@@ -85,6 +89,13 @@ export class TodoStore {
     lists: this.lists,
     isToday: this.options.isToday,
   }));
+
+  /** The to-dos of the current list and tag that the search finds: the list shows these. */
+  readonly found = $derived(searchTodos(this.visible, this.query));
+  /** How many more the search finds in the other lists. */
+  readonly foundElsewhere = $derived.by(() => (this.query.trim() === "" || this.activeFilter === "all"
+    ? 0
+    : searchTodos(filterTodos(this.todos, { filter: "all", tag: this.tagFilter, lists: this.lists }), this.query).length - this.found.length));
 
   /** How the current list is sorted. */
   readonly sort = $derived(this.sortOf(this.activeFilter));
@@ -653,6 +664,19 @@ export class TodoStore {
    */
   setTagFilter(tag: string | null): void {
     this.tagFilter = tag;
+  }
+
+  /**
+   * Turns the input into a search of the to-dos, or back; back, the search is cleared.
+   *
+   * @param on Whether to search.
+   */
+  setSearching(on: boolean): void {
+    this.searching = on;
+
+    if (!on) {
+      this.query = "";
+    }
   }
 
   /** Clears the last error. */

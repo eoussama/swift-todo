@@ -103,6 +103,39 @@ export function filterTodos(todos: ReadonlyArray<TTodo>, options: TViewOptions):
 }
 
 /**
+ * Folds text for searching: lower case, without accents, so "cafe" finds "Café".
+ *
+ * @param text The text.
+ * @returns The folded text.
+ */
+function fold(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+}
+
+/**
+ * Picks the to-dos a search finds: those with every word of it in their text,
+ * or in the title or address of the page they were captured from. A hidden
+ * to-do keeps its text to itself, so a search never finds it.
+ *
+ * @param todos The to-dos, in order.
+ * @param query What was typed in the search; blank finds every to-do.
+ * @returns The ones found, in order (the same array for a blank search).
+ */
+export function searchTodos<T extends Pick<TTodo, "text" | "hidden" | "source">>(todos: ReadonlyArray<T>, query: string): ReadonlyArray<T> {
+  const words = fold(query).split(/\s+/u).filter(word => word !== "");
+
+  if (words.length === 0) {
+    return todos;
+  }
+
+  return todos.filter((todo) => {
+    const haystack = fold([todo.text, todo.source?.title ?? "", todo.source?.url ?? ""].join("\n"));
+
+    return !todo.hidden && words.every(word => haystack.includes(word));
+  });
+}
+
+/**
  * Tells which list new to-dos go to for the current filter.
  *
  * @param filter The current filter.
