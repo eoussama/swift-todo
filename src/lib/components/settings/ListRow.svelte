@@ -1,8 +1,10 @@
 <script lang="ts">
-  import type { TList } from "@/lib/todos/lists";
+  import type { TList, TListState } from "@/lib/todos/lists";
 
+  import ArchiveIcon from "@lucide/svelte/icons/archive";
   import ArrowDownIcon from "@lucide/svelte/icons/arrow-down";
   import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
+  import EyeOffIcon from "@lucide/svelte/icons/eye-off";
   import TrashIcon from "@lucide/svelte/icons/trash";
   import { tick } from "svelte";
   import { i18n } from "#i18n";
@@ -21,9 +23,11 @@
     onrename: (name: string, emoji: string | null) => void;
     onmove: (delta: -1 | 1) => Promise<void>;
     ondelete: () => void;
+    /** Hides or archives the list, or brings it back. */
+    onstate: (state: TListState | null) => void;
   };
 
-  const { list, first, last, onrename, onmove, ondelete }: Props = $props();
+  const { list, first, last, onrename, onmove, ondelete, onstate }: Props = $props();
 
   let name = $state("");
   let emoji = $state("");
@@ -108,10 +112,12 @@
   }
 
   const edge = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+  // Pressed in, a toggle shows the list is put away that way.
+  const toggle = "aria-pressed:bg-highlight aria-pressed:text-foreground";
   const inputClass = "h-8 rounded-md border-2 border-border bg-sheet px-2 text-sm font-bold outline-none focus-visible:focus-ring";
 </script>
 
-<li class="flex items-center gap-1.5">
+<li class="flex items-center gap-1.5" data-list-state={list.state}>
   <!-- The list's icon: an emoji, a symbol, or a letter or number. Empty, it says it takes one. -->
   <input
     class={[inputClass, "w-10 shrink-0 px-0 text-center text-[15px] placeholder:font-extrabold placeholder:text-muted-foreground", emoji.trim() === "" && "border-dashed border-border/60"]}
@@ -124,7 +130,7 @@
     {onkeydown}
   />
   <input
-    class={[inputClass, "min-w-0 flex-1"]}
+    class={[inputClass, "min-w-0 flex-1", list.state === "archived" && "text-muted-foreground"]}
     bind:value={name}
     aria-label={i18n.t("settings.lists.name", [list.name])}
     maxlength={MAX_LIST_NAME_LENGTH}
@@ -136,6 +142,13 @@
   </Button>
   <Button bind:ref={downButton} variant="ghost" size="icon-xs" aria-disabled={last} class={edge} tooltip={i18n.t("settings.lists.moveDown", [list.name])} onclick={() => void move(1, downButton)}>
     <ArrowDownIcon />
+  </Button>
+  <!-- Without a tab (its to-dos still in All and Today), or put away to-dos and all; pressed again, it's back. -->
+  <Button variant="ghost" size="icon-xs" class={toggle} aria-pressed={list.state === "hidden"} tooltip={i18n.t("settings.lists.hide", [list.name])} onclick={() => onstate(list.state === "hidden" ? null : "hidden")}>
+    <EyeOffIcon />
+  </Button>
+  <Button variant="ghost" size="icon-xs" class={toggle} aria-pressed={list.state === "archived"} tooltip={i18n.t("settings.lists.archive", [list.name])} onclick={() => onstate(list.state === "archived" ? null : "archived")}>
+    <ArchiveIcon />
   </Button>
   <Button
     variant="destructive"

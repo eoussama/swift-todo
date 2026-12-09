@@ -18,15 +18,29 @@ export const BUILT_IN_FILTERS = ["all", "inbox", "today"] as const;
 export const INBOX = "inbox";
 
 /**
- * Resolves the filter to one that still exists, falling back to "all" when
- * the chosen list was deleted (maybe on another device).
+ * Resolves the filter to one that still has a tab, falling back to "all" when
+ * the chosen list was deleted (maybe on another device), hidden or archived.
  *
  * @param filter The chosen filter.
  * @param lists The current lists.
  * @returns The filter to use.
  */
 export function resolveFilter(filter: TListFilter, lists: ReadonlyArray<TList>): TListFilter {
-  return isOneOf(BUILT_IN_FILTERS, filter) || lists.some(list => list.id === filter) ? filter : "all";
+  return isOneOf(BUILT_IN_FILTERS, filter) || lists.some(list => list.id === filter && list.state === undefined) ? filter : "all";
+}
+
+/**
+ * Leaves out the to-dos put away with an archived list.
+ *
+ * @param todos The to-dos, in order.
+ * @param lists The current lists.
+ * @returns The others, in order.
+ */
+export function activeTodos<T extends Pick<TTodo, "list">>(todos: ReadonlyArray<T>, lists: ReadonlyArray<TList>): ReadonlyArray<T> {
+  const archived = new Set(lists.filter(list => list.state === "archived").map(list => list.id));
+
+  // None archived, the same to-dos: nothing that follows them has to change.
+  return archived.size === 0 ? todos : todos.filter(todo => todo.list === null || !archived.has(todo.list));
 }
 
 /**
@@ -41,8 +55,11 @@ export function listOf(todo: Pick<TTodo, "list">, lists: ReadonlyArray<TList>): 
   return lists.some(list => list.id === todo.list) ? todo.list : null;
 }
 
-/** What a list tab's menu does to all of its to-dos at once, or to the list. */
-export type TListAction = "complete" | "erase" | "delete";
+/**
+ * What a list tab's menu does to all of its to-dos at once, or to the list: hide or archive it, keep
+ * it on this device or sync it again, or delete it.
+ */
+export type TListAction = "complete" | "erase" | "delete" | "hide" | "archive" | "keep" | "sync";
 
 export type TViewOptions = {
   filter: TListFilter;
@@ -63,7 +80,8 @@ export type TViewOptions = {
 export function filterTodos(todos: ReadonlyArray<TTodo>, options: TViewOptions): Array<TTodo> {
   const filter = resolveFilter(options.filter, options.lists);
 
-  return todos.filter((todo) => {
+  // An archived list's to-dos have no tab to show in, and the views across lists leave them out.
+  return activeTodos(todos, options.lists).filter((todo) => {
     if (options.tag !== null && !extractTags(todo.text).includes(options.tag)) {
       return false;
     }

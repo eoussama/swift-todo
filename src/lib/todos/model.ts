@@ -54,6 +54,11 @@ export type TTodo = TTodoFields & {
    * device-only to-do is just waiting for sync space and moves there on its own.
    */
   keepOnDevice: boolean;
+  /**
+   * Kept on the device because its list is, rather than by hand: moved out of
+   * that list, or the list synced again, it syncs again. Set only while kept.
+   */
+  keptWithList?: boolean;
   /** True while the change is waiting to be written to sync. */
   pending: boolean;
   /**
@@ -81,6 +86,8 @@ export type TTodoRecord = {
   u: number;
   /** Kept on the device by the user. Only set on device records, never synced. */
   k?: 1;
+  /** Kept there with its list, not by hand (see `keptWithList`). Only alongside `k`. */
+  j?: 1;
   /** List ID */
   l?: string;
   /** Due (local wall-clock) */
@@ -102,7 +109,7 @@ export type TTodoRecord = {
 };
 
 /** Record fields this version understands; anything else is kept in `extra`. */
-const KNOWN_FIELDS = new Set(["t", "d", "p", "c", "u", "k", "l", "w", "r", "s", "y", "h", "v", "n", "g", "x"]);
+const KNOWN_FIELDS = new Set(["t", "d", "p", "c", "u", "k", "j", "l", "w", "r", "s", "y", "h", "v", "n", "g", "x"]);
 
 const DUE_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?:T(?:[01]\d|2[0-3]):[0-5]\d)?$/;
 const DATE_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -332,7 +339,7 @@ function cutText(text: string): string {
 }
 
 export type TEncodable = Pick<TTodo, "text" | "done" | "position" | "createdAt" | "updatedAt">
-  & Partial<Pick<TTodo, "keepOnDevice" | "extra"> & TTodoFields>;
+  & Partial<Pick<TTodo, "keepOnDevice" | "keptWithList" | "extra"> & TTodoFields>;
 
 /**
  * Converts a to-do to its stored shape. Unknown fields read earlier are
@@ -353,6 +360,10 @@ export function encodeTodo(todo: TEncodable): TTodoRecord {
 
   if (todo.keepOnDevice === true) {
     record.k = 1;
+
+    if (todo.keptWithList === true) {
+      record.j = 1;
+    }
   }
 
   if (todo.list != null) {
@@ -478,6 +489,7 @@ export function decodeTodo(id: string, record: TTodoRecord, location: TTodoLocat
     updatedAt: record.u,
     location,
     keepOnDevice: location === "device" && record.k === 1,
+    ...(location === "device" && record.k === 1 && record.j === 1 ? { keptWithList: true } : {}),
     pending,
     ...decodeFields(record),
     extra: readExtra(record),

@@ -1,5 +1,5 @@
 import type { TPrefs } from "../prefs/prefs";
-import type { TList } from "./lists";
+import type { TList, TListState } from "./lists";
 import type { TTodo, TTodoFields, TTrashedTodo } from "./model";
 import type { TImportData, TImportMode, TImportResult, TStorageStatus, TTodoPatch, TTodoRepository } from "./repository";
 import type { TSort } from "./sort";
@@ -13,11 +13,11 @@ import { anchorRule } from "../time/recur";
 import { completeTodo } from "./complete";
 import { TodoError } from "./errors";
 import { DEFAULT_SYNC_LIMITS } from "./limits";
-import { createListId, MAX_LISTS, normalizeEmoji, normalizeListName } from "./lists";
+import { createListId, MAX_LISTS, normalizeEmoji, normalizeListName, openLists, withListState } from "./lists";
 import { lastPosition } from "./ordering";
 import { DEFAULT_SORT, withSort } from "./sort";
 import { createStageId, MAX_STAGES_PER_STATUS, normalizeStageName, statusFields, statusOf } from "./status";
-import { BUILT_IN_FILTERS, filterTodos, resolveFilter } from "./view";
+import { activeTodos, BUILT_IN_FILTERS, filterTodos, resolveFilter } from "./view";
 
 
 
@@ -60,6 +60,8 @@ export class TodoStore {
   /** User lists, in order. The Inbox is implicit. */
   lists = $state<Array<TList>>([]);
   prefs = $state<TPrefs>({ ...DEFAULT_PREFS });
+  /** Lists kept on this device: their to-dos, new ones too, aren't synced. */
+  deviceLists = $state<Array<string>>([]);
   ready = $state(false);
   /** Loaded from storage at least once: until then, an empty list doesn't mean there are no to-dos. */
   loaded = $state(false);
@@ -70,8 +72,12 @@ export class TodoStore {
   /** Only to-dos with this tag, or `null` for all. */
   tagFilter = $state<string | null>(null);
 
-  /** The filter in effect: the chosen one, or "all" when its list is gone. */
+  /** The filter in effect: the chosen one, or "all" when its list is gone or put away. */
   readonly activeFilter = $derived(resolveFilter(this.filter, this.lists));
+  /** Every to-do but those put away with an archived list. */
+  readonly active = $derived(activeTodos(this.todos, this.lists));
+  /** The lists a to-do can be moved to: all but archived ones. */
+  readonly movableLists = $derived(openLists(this.lists));
   /** The to-dos shown for the current list and tag. */
   readonly visible = $derived.by(() => filterTodos(this.todos, {
     filter: this.activeFilter,
@@ -147,6 +153,7 @@ export class TodoStore {
     this.trash = snapshot.trash;
     this.lists = snapshot.lists;
     this.prefs = snapshot.prefs;
+    this.deviceLists = snapshot.deviceLists;
     this.status = snapshot.status;
     this.loaded = true;
   }
@@ -468,6 +475,44 @@ export class TodoStore {
 
     lists.splice(to, 0, moved!);
     await this.run(async () => this.repository.saveLists(lists));
+  }
+
+  /**
+   * Hides or archives a list, or brings it back. Put away while it's open, the view goes to All.
+   *
+   * @param id The list ID.
+   * @param state Hidden or archived, or `null` to give it its tab back.
+   * @returns Whether it was saved.
+   */
+  async setListState(id: string, state: TListState | null): Promise<boolean> {
+    const lists = withListState(this.lists, id, state);
+
+    if (state !== null && this.activeFilter === id) {
+      await this.setFilter("all");
+    }
+
+    return (await this.run(async () => this.repository.saveLists(lists).then(() => true))) === true;
+  }
+
+  /**
+   * Keeps a list on this device, or syncs it again. Refusals end up in {@link TodoStore.error}.
+   *
+   * @param id The list ID.
+   * @param synced Whether it should be synced.
+   * @returns Once saved or refused.
+   */
+  async setListSynced(id: string, synced: boolean): Promise<void> {
+    await this.run(async () => this.repository.setListSynced(id, synced));
+  }
+
+  /**
+   * Tells whether a list is kept on this device.
+   *
+   * @param id The list ID.
+   * @returns Whether it is.
+   */
+  isDeviceList(id: string): boolean {
+    return this.deviceLists.includes(id);
   }
 
   /**

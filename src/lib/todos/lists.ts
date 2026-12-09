@@ -5,18 +5,45 @@ import { BUILT_IN_FILTERS } from "./view";
 
 
 
+/**
+ * A list put away. Hidden, it has no tab, but its to-dos still show in All and
+ * Today, remind and count. Archived, its to-dos are put away with it: in no
+ * view, and they don't remind or count, until it's brought back.
+ */
+export type TListState = "hidden" | "archived";
+
 /** A user list ("collection"). The Inbox is implicit: to-dos without a list. */
 export type TList = {
   id: string;
   name: string;
   /** Optional emoji shown before the name. */
   emoji: string | null;
+  /** Put away (see {@link TListState}); absent while it has its tab. */
+  state?: TListState;
   /** Stored fields this version doesn't know, written back as they were. */
   extra?: Record<string, unknown>;
 };
 
 /** Stored shape of a list, with short keys. */
-type TListRecord = { i: string; n: string; e?: string };
+type TListRecord = { i: string; n: string; e?: string; s?: "h" | "a" };
+
+// How each state is stored, and read back.
+const STATE_CODES: Readonly<Record<TListState, "h" | "a">> = Object.freeze({ hidden: "h", archived: "a" });
+
+/**
+ * The stored code of a list's state.
+ *
+ * @param state The state, as a list (or a backup) has it.
+ * @returns Its code, or `undefined` for a list on show or a state this version doesn't know.
+ */
+export function encodeListState(state: unknown): "h" | "a" | undefined {
+  return state === "hidden" || state === "archived" ? STATE_CODES[state] : undefined;
+}
+
+// The state a stored code stands for; one this version doesn't know leaves the list on show.
+function decodeListState(code: unknown): TListState | undefined {
+  return (Object.keys(STATE_CODES) as Array<TListState>).find(state => STATE_CODES[state] === code);
+}
 
 /** List IDs: short lowercase letters and digits, never a built-in view's name. */
 const LIST_ID_PATTERN = /^[0-9a-z]{1,24}$/;
@@ -95,13 +122,17 @@ export function parseLists(value: unknown): Array<TList> {
       continue;
     }
 
-    const { i: id, n: _name, e: emoji, ...extra } = entry;
+    const { i: id, n: _name, e: emoji, s: code, ...rest } = entry;
+    const state = decodeListState(code);
+    // A state a newer version wrote, unknown here, is kept as it was, like its other fields.
+    const extra = state === undefined && code !== undefined ? { ...rest, s: code } : rest;
 
     seen.add(id);
     lists.push({
       id,
       name,
       emoji: normalizeEmoji(typeof emoji === "string" ? emoji : null),
+      ...(state === undefined ? {} : { state }),
       ...(Object.keys(extra).length > 0 ? { extra } : {}),
     });
 
@@ -120,5 +151,54 @@ export function parseLists(value: unknown): Array<TList> {
  * @returns The value to store.
  */
 export function encodeLists(lists: ReadonlyArray<TList>): Array<TListRecord> {
-  return lists.map(list => ({ ...list.extra, i: list.id, n: list.name, ...(list.emoji === null ? {} : { e: list.emoji }) }));
+  return lists.map(list => ({
+    ...list.extra,
+    i: list.id,
+    n: list.name,
+    ...(list.emoji === null ? {} : { e: list.emoji }),
+    ...(list.state === undefined ? {} : { s: encodeListState(list.state) }),
+  }));
+}
+
+/**
+ * The lists that have a tab: not hidden or archived.
+ *
+ * @param lists Every list, in order.
+ * @returns The lists on show, in order.
+ */
+export function shownLists<T extends Pick<TList, "state">>(lists: ReadonlyArray<T>): Array<T> {
+  return lists.filter(list => list.state === undefined);
+}
+
+/**
+ * The lists a to-do can be filed in: all but archived ones.
+ *
+ * @param lists Every list, in order.
+ * @returns The lists, in order.
+ */
+export function openLists<T extends Pick<TList, "state">>(lists: ReadonlyArray<T>): Array<T> {
+  return lists.filter(list => list.state !== "archived");
+}
+
+/**
+ * Puts a list away, or brings it back.
+ *
+ * @param lists Every list, in order.
+ * @param id The list.
+ * @param state Hidden or archived, or `null` to give it its tab back.
+ * @returns The lists, in the same order.
+ */
+export function withListState(lists: ReadonlyArray<TList>, id: string, state: TListState | null): Array<TList> {
+  return lists.map((list) => {
+    if (list.id !== id) {
+      return list;
+    }
+
+    // Put away or back here, a state a newer version wrote no longer holds.
+    const { state: _state, extra, ...rest } = list;
+    const { s: _code, ...others } = extra ?? {};
+    const kept = Object.keys(others).length > 0 ? { ...rest, extra: others } : rest;
+
+    return state === null ? kept : { ...kept, state };
+  });
 }

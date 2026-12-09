@@ -64,10 +64,11 @@
         onrename={(newName, emoji) => void store.renameList(list.id, newName, emoji)}
         onmove={async delta => store.moveList(list.id, delta)}
         ondelete={() => void remove(list.id, index)}
+        onstate={state => void store.setListState(list.id, state)}
       />
     {/each}
   </ul>
-  <p class="mb-2 text-xs font-semibold text-muted-foreground">{i18n.t("settings.lists.iconHint")} {i18n.t("settings.lists.deleteHint")}</p>
+  <p class="mb-2 text-xs font-semibold text-muted-foreground">{i18n.t("settings.lists.iconHint")} {i18n.t("settings.lists.stateHint")} {i18n.t("settings.lists.deleteHint")}</p>
 {/if}
 
 {#if store.lists.length < MAX_LISTS}

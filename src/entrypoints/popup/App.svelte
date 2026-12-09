@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TListState } from "@/lib/todos/lists";
   import type { TTodo } from "@/lib/todos/model";
   import type { TTodoPatch } from "@/lib/todos/repository";
   import type { TListAction, TListFilter } from "@/lib/todos/view";
@@ -70,7 +71,7 @@
   const seconds = new Clock();
   let focusing = $state(false);
   let skipped = $state<Array<string>>([]);
-  const queue = $derived(focusQueue(store.todos, { visible: store.visible, isToday, skipped }));
+  const queue = $derived(focusQueue(store.active, { visible: store.visible, isToday, skipped }));
   const queueFromToday = $derived(queue.length > 0 && isInToday(queue[0]!, clock.now));
   const pencilTimer = $derived(timer.timer === null
     ? null
@@ -146,8 +147,8 @@
       linkOpen = true;
     }
   });
-  // Hidden to-dos keep their tags to themselves.
-  const tags = $derived(collectTags(store.todos.filter(todo => !todo.hidden)));
+  // Hidden to-dos keep their tags to themselves; archived lists, theirs.
+  const tags = $derived(collectTags(store.active.filter(todo => !todo.hidden)));
 
   let input = $state<TodoInput | null>(null);
   let list = $state<TodoList | null>(null);
@@ -395,12 +396,42 @@
   });
 
   // A tab's menu acts on all of its to-dos at once, so it asks first.
-  let asking = $state<{ action: TListAction; filter: TListFilter; label: string } | null>(null);
+  let asking = $state<{ action: Exclude<TListAction, "hide" | "archive" | "sync">; filter: TListFilter; label: string } | null>(null);
   let askOpen = $state(false);
 
   function ask(action: TListAction, filter: TListFilter, label: string): void {
+    // Putting a list away, or syncing it again, takes nothing away: Undo, or its tab's menu, puts it back.
+    if (action === "hide" || action === "archive") {
+      void putAway(filter, action === "hide" ? "hidden" : "archived", label);
+
+      return;
+    }
+
+    if (action === "sync") {
+      void store.setListSynced(filter, true);
+
+      return;
+    }
+
     asking = { action, filter, label };
     askOpen = true;
+  }
+
+  async function putAway(id: string, state: TListState, label: string): Promise<void> {
+    const wasOpen = store.activeFilter === id;
+
+    // Not saved, there's nothing to undo; the error says why.
+    if (!(await store.setListState(id, state))) {
+      return;
+    }
+
+    offerUndo(i18n.t(state === "hidden" ? "lists.hiddenToast" : "lists.archivedToast", [label]), async () => {
+      await store.setListState(id, null);
+
+      if (wasOpen) {
+        await store.setFilter(id);
+      }
+    });
   }
 
   async function confirmed(): Promise<void> {
@@ -413,6 +444,9 @@
 
     if (action === "delete") {
       await store.deleteList(filter);
+    }
+    else if (action === "keep") {
+      await store.setListSynced(filter, false);
     }
     else if (action === "erase") {
       const removed = await store.removeMany(todos.map(todo => todo.id));
@@ -532,6 +566,8 @@
       onaction={ask}
       sortOf={filter => store.sortOf(filter)}
       onsort={(filter, sort) => void store.setSort(filter, sort)}
+      onDevice={id => store.isDeviceList(id)}
+      syncAvailable={store.status.mode === "sync"}
     />
 
     <!-- Two stacked sheets, like the icon: a tilted one behind, the notepad page in front. -->
@@ -624,7 +660,7 @@
     bind:open={viewOpen}
     todo={viewing}
     editWith={viewEditWith}
-    lists={store.lists}
+    lists={store.movableLists}
     syncAvailable={store.status.mode === "sync"}
     now={clock.now}
     stages={store.prefs.stages}
@@ -635,7 +671,7 @@
     creating
     bind:pending={pendingFiles}
     todo={creating}
-    lists={store.lists}
+    lists={store.movableLists}
     syncAvailable={store.status.mode === "sync"}
     now={clock.now}
     stages={store.prefs.stages}
@@ -648,7 +684,7 @@
       title={i18n.t(`lists.confirm.${asking.action}.title`)}
       description={i18n.t(`lists.confirm.${asking.action}.description`, [asking.label])}
       confirm={i18n.t(`lists.confirm.${asking.action}.confirm`)}
-      destructive={asking.action !== "complete"}
+      destructive={asking.action === "erase" || asking.action === "delete"}
       onconfirm={() => void confirmed()}
     />
   {/if}

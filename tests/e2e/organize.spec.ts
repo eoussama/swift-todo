@@ -311,7 +311,7 @@ test.describe("the open tab", () => {
 
     await tab.click();
     await expect(tab).toHaveAttribute("aria-expanded", "true");
-    await expect(popup.getByRole("menuitem")).toHaveText(["Sort by My order", "Mark all as done", "Erase all to-dos", "Delete list"]);
+    await expect(popup.getByRole("menuitem")).toHaveText(["Sort by My order", "Mark all as done", "Keep on this device", "Hide list", "Archive list", "Erase all to-dos", "Delete list"]);
     await popup.keyboard.press("Escape");
     await expect(tab).toBeFocused();
 
@@ -474,5 +474,83 @@ test.describe("sorting", () => {
     await popup.getByRole("menuitem", { name: "Sort by" }).click();
     await popup.getByRole("menuitemradio", { name: "Due date" }).click();
     await expect.poll(async () => listedTexts(popup)).toEqual(["Rent", "Dentist", "Someday"]);
+  });
+});
+
+test.describe("lists put away", () => {
+  test("hides a list's tab, keeping its to-dos in All, or archives it, to-dos and all, and brings them back", async ({ popup }) => {
+    for (const name of ["Work", "Home"]) {
+      await popup.getByRole("button", { name: "New list" }).click();
+      await popup.keyboard.type(name);
+      await popup.keyboard.press("Enter");
+    }
+
+    await addTodos(popup, "Mow the lawn");
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await popup.getByLabel("New to-do").fill("Send the report");
+    await popup.getByLabel("New to-do").press("Enter");
+
+    const all = popup.getByRole("tab", { name: "All" });
+
+    // Hidden while open: its tab goes, the view goes to All, where its to-dos still are. Undo brings it back.
+    await popup.getByRole("tab", { name: "Work" }).click({ button: "right" });
+    await popup.getByRole("menuitem", { name: "Hide list" }).click();
+    await expect(popup.getByRole("tab", { name: "Work" })).toHaveCount(0);
+    await expect(all).toHaveAttribute("aria-selected", "true");
+    await expect.poll(async () => listedTexts(popup)).toEqual(["Mow the lawn", "Send the report"]);
+    await popup.getByRole("button", { name: "Undo" }).click();
+    await expect(popup.getByRole("tab", { name: "Work" })).toHaveAttribute("aria-selected", "true");
+
+    // Archived: its to-dos leave All too, and can't be filed into it.
+    await all.click();
+    await popup.getByRole("tab", { name: "Home" }).click({ button: "right" });
+    await popup.getByRole("menuitem", { name: "Archive list" }).click();
+    await expect(popup.getByText("Archived “Home”. Settings › Lists brings it back.")).toBeVisible();
+    await expect.poll(async () => listedTexts(popup)).toEqual(["Send the report"]);
+    await row(popup, "Send the report").click({ button: "right" });
+    await popup.getByRole("menuitem", { name: "Move to list" }).hover();
+    await expect(popup.getByRole("menuitemradio")).toHaveText(["Inbox", "Work"]);
+    await popup.keyboard.press("Escape");
+    await popup.keyboard.press("Escape");
+
+    // Settings bring both back.
+    await popup.getByRole("tab", { name: "Work" }).click({ button: "right" });
+    await popup.getByRole("menuitem", { name: "Hide list" }).click();
+    await popup.getByRole("button", { name: "Settings" }).click();
+
+    const settings = popup.getByRole("dialog", { name: "Settings" });
+
+    await expect(settings.getByRole("button", { name: "Hide Work" })).toHaveAttribute("aria-pressed", "true");
+    await expect(settings.getByRole("button", { name: "Archive Home" })).toHaveAttribute("aria-pressed", "true");
+    await settings.getByRole("button", { name: "Hide Work" }).click();
+    await settings.getByRole("button", { name: "Archive Home" }).click();
+    await popup.keyboard.press("Escape");
+    await expect(popup.getByRole("tab", { name: /Work|Home/ })).toHaveCount(2);
+    await expect.poll(async () => listedTexts(popup)).toEqual(["Mow the lawn", "Send the report"]);
+  });
+
+  test("keeps a list on this device after asking, new to-dos too, and syncs it again", async ({ popup }) => {
+    await popup.getByRole("button", { name: "New list" }).click();
+    await popup.keyboard.type("Private");
+    await popup.keyboard.press("Enter");
+    await addTodos(popup, "Diary");
+
+    const tab = popup.getByRole("tab", { name: /Private/ });
+
+    await tab.click({ button: "right" });
+    await popup.getByRole("menuitem", { name: "Keep on this device" }).click();
+    await popup.getByRole("dialog").getByRole("button", { name: "Keep on this device" }).click();
+    await expect(tab).toHaveAccessibleName(/Kept on this device/);
+    await expect(tab).toHaveAttribute("title", /Kept on this device/);
+    await expect(row(popup, "Diary").locator("[data-chip=sync]")).toBeVisible();
+
+    await popup.getByLabel("New to-do").fill("Dreams");
+    await popup.getByLabel("New to-do").press("Enter");
+    await expect(row(popup, "Dreams")).toHaveAccessibleName(/on this device only/);
+
+    await tab.click({ button: "right" });
+    await popup.getByRole("menuitem", { name: "Sync this list" }).click();
+    await expect(tab).not.toHaveAccessibleName(/Kept on this device/);
+    await expect(popup.locator("[data-chip=sync]")).toHaveCount(0);
   });
 });

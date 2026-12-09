@@ -1,3 +1,4 @@
+import type { TPrefs } from "../prefs/prefs";
 import type { TTodo } from "../todos/model";
 import type { TTodoRepository } from "../todos/repository";
 import type { TReminderState } from "./reminders";
@@ -6,6 +7,7 @@ import type { TTimer } from "./timer";
 import { completeTodo } from "../todos/complete";
 import { shownText } from "../todos/model";
 import { lastPosition } from "../todos/ordering";
+import { activeTodos } from "../todos/view";
 import { same } from "../values";
 import { nextTimeOfDay } from "./date";
 import { formatDue } from "./format";
@@ -88,6 +90,13 @@ export type TScheduler = {
  * @returns The scheduler.
  */
 export function createScheduler(api: TBackgroundApi): TScheduler {
+  // The to-dos and settings, without those put away with an archived list: they don't remind or count.
+  async function live(): Promise<{ todos: ReadonlyArray<TTodo>; prefs: TPrefs }> {
+    const { todos, lists, prefs } = await api.repository.load();
+
+    return { todos: activeTodos(todos, lists), prefs };
+  }
+
   async function readState(): Promise<TReminderState> {
     return parseReminderState((await api.local.get(REMINDER_STATE_KEY))[REMINDER_STATE_KEY]);
   }
@@ -167,7 +176,7 @@ export function createScheduler(api: TBackgroundApi): TScheduler {
 
     await showTimer(timer, now);
 
-    const { todos, prefs } = await api.repository.load();
+    const { todos, prefs } = await live();
 
     if (timer === null) {
       const badge = badgeFor(todos, prefs.badge, now);
@@ -226,7 +235,7 @@ export function createScheduler(api: TBackgroundApi): TScheduler {
 
   async function digest(): Promise<void> {
     const now = api.now();
-    const { todos, prefs } = await api.repository.load();
+    const { todos, prefs } = await live();
     const summary = summarize(todos, now);
 
     if (prefs.digest !== null && summary.open > 0 && await api.canNotify()) {
@@ -242,7 +251,7 @@ export function createScheduler(api: TBackgroundApi): TScheduler {
 
   async function nudge(): Promise<void> {
     const now = api.now();
-    const { todos, prefs } = await api.repository.load();
+    const { todos, prefs } = await live();
     const state = await readState();
     const summary = summarize(todos, now);
 

@@ -447,7 +447,7 @@
       onsave={text => void store.update(todo.id, { text })}
       onremove={() => void remove(todo, index)}
       onsync={synced => void store.setSynced(todo.id, synced)}
-      lists={store.lists}
+      lists={store.movableLists}
       onmoveto={list => void store.update(todo.id, { list })}
       ontag={tag => store.setTagFilter(tag)}
       {now}

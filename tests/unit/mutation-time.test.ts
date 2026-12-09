@@ -1,5 +1,6 @@
 import type { TPrefs } from "~/lib/prefs/prefs";
 import type { TBackgroundApi, TNotificationOptions } from "~/lib/time/runtime";
+import type { TList } from "~/lib/todos/lists";
 import type { TTodo } from "~/lib/todos/model";
 
 import { describe, expect, it, vi } from "vitest";
@@ -347,7 +348,7 @@ describe("reminder planning at the edges", () => {
 
 describe("background scheduler, in more detail", () => {
   function harness(todos: Array<TTodo> = [], prefs: Partial<TPrefs> = {}) {
-    const state = { todos, prefs: { ...DEFAULT_PREFS, ...prefs }, granted: true, clock: NOW };
+    const state = { todos, lists: [] as Array<TList>, prefs: { ...DEFAULT_PREFS, ...prefs }, granted: true, clock: NOW };
     const alarms = new Map<string, { when?: number; periodInMinutes?: number }>();
     const created: Array<string> = [];
     const notified: Array<{ id: string } & TNotificationOptions> = [];
@@ -358,7 +359,7 @@ describe("background scheduler, in more detail", () => {
     const session = memoryArea("session");
 
     const api: TBackgroundApi = {
-      repository: { load: async () => ({ todos: state.todos, prefs: state.prefs }) as never, update },
+      repository: { load: async () => ({ todos: state.todos, lists: state.lists, prefs: state.prefs }) as never, update },
       alarms: {
         create: (name, info) => {
           created.push(name);
@@ -417,6 +418,20 @@ describe("background scheduler, in more detail", () => {
 
     await scheduler.refresh();
     expect(created.filter(name => name === ALARMS.digest)).toHaveLength(1);
+  });
+
+  it("leaves the to-dos of an archived list out of the badge and the reminders", async () => {
+    const { scheduler, state, badges, notified } = harness([{ ...todo("a", { due: "2026-11-21T10:00" }), list: "old001" }], { reminders: true });
+
+    state.lists = [{ id: "old001", name: "Old", emoji: null, state: "archived" }];
+    await scheduler.refresh();
+    expect(badges.at(-1)?.text).toBe("");
+    expect(notified).toEqual([]);
+
+    state.lists = [{ id: "old001", name: "Old", emoji: null }];
+    await scheduler.refresh();
+    expect(badges.at(-1)?.text).toBe("1");
+    expect(notified).toHaveLength(1);
   });
 
   it("says when the to-do is due in its reminder", async () => {

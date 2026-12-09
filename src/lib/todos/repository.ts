@@ -40,6 +40,8 @@ export type TTodoSnapshot = {
   /** User lists, in order. The Inbox is implicit. */
   lists: Array<TList>;
   prefs: TPrefs;
+  /** Lists kept on this device: their to-dos, new ones too, aren't synced. */
+  deviceLists: Array<string>;
   status: TStorageStatus;
 };
 
@@ -83,6 +85,11 @@ export type TTodoRepository = {
    * device for good; turning it on fails with `sync-full` when it doesn't fit.
    */
   setSynced: (id: string, synced: boolean) => Promise<void>;
+  /**
+   * Keeps a list on this device, its to-dos and new ones, or syncs it again;
+   * syncing fails with `sync-unavailable` when sync is off.
+   */
+  setListSynced: (listId: string, synced: boolean) => Promise<void>;
   /** Moves done to-dos (all, or only the given ones) to the trash. @returns the removed to-dos, for undo. */
   clearCompleted: (ids?: ReadonlyArray<string>) => Promise<Array<TTodo>>;
   /** Moves the given to-dos to the trash, done or not. @returns the removed to-dos, for undo. */

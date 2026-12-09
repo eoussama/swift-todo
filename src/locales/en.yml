@@ -52,6 +52,13 @@ lists:
     complete: Mark all as done
     erase: Erase all to-dos
     delete: Delete list
+    keep: Keep on this device
+    sync: Sync this list
+    hide: Hide list
+    archive: Archive list
+  kept: Kept on this device
+  hiddenToast: Hid “$1”. Settings › Lists shows it again.
+  archivedToast: Archived “$1”. Settings › Lists brings it back.
   confirm:
     complete:
       title: Mark all as done?
@@ -65,6 +72,10 @@ lists:
       title: Delete this list?
       description: “$1” goes away, and its to-dos move to the Inbox.
       confirm: Delete list
+    keep:
+      title: Keep this list on this device?
+      description: The to-dos in “$1” stop syncing, so your other devices won't have them, and new ones added to it here stay here too. Its menu syncs it again.
+      confirm: Keep on this device
   sort:
     manual: My order
     newest: Newest first
@@ -286,6 +297,9 @@ settings:
     deleteConfirmLabel: Click again to delete $1
     deleteAgain: Press again to delete the list.
     deleteHint: Deleting a list moves its to-dos to the Inbox.
+    hide: Hide $1
+    archive: Archive $1
+    stateHint: A hidden list has no tab, but its to-dos still show in All and Today. An archived one is put away, to-dos and all, until it's brought back.
     add: Add a list
   reminders:
     title: Reminders

@@ -16,7 +16,7 @@ import { FLUSH_ALARM, FLUSH_ALARM_DELAY_MINUTES, FLUSH_DEBOUNCE_MS, resolveSyncL
 import { encodeLists, MAX_LISTS, parseLists } from "./lists";
 import { withLock } from "./lock";
 import { DOC_KEYS, mergeDoc } from "./merge-docs";
-import { compareTodos, createId, decodeTodo, decodeTrashed, EMPTY_FIELDS, encodeTodo, idFromKey, idFromTrashKey, isTodoRecord, normalizeTodoText, readRecords, readTrash, sanitizeSource, todoKey, trashKey } from "./model";
+import { compareTodos, createId, decodeTodo, decodeTrashed, draftTodo, encodeTodo, idFromKey, idFromTrashKey, isTodoRecord, normalizeTodoText, readRecords, readTrash, sanitizeSource, todoKey, trashKey } from "./model";
 import { planMove, positionAfter } from "./ordering";
 import { areaBytes, itemBytes } from "./size";
 import { WriteBudget } from "./write-budget";
@@ -68,12 +68,15 @@ type TState = {
   outbox: TOutbox;
   /** Current value of each document: pending, else synced, else the device copy. */
   docs: Record<TDocKey, unknown>;
+  /** Lists kept on this device: their to-dos, new ones too, aren't synced. */
+  deviceLists: Set<string>;
 };
 
-/** What a write changes: to-dos, and optionally documents. */
+/** What a write changes: to-dos, and optionally documents and the lists kept on this device. */
 type TMutation = {
   changes?: Array<TChange>;
   docs?: Partial<Record<TDocKey, unknown>>;
+  deviceLists?: ReadonlyArray<string>;
 };
 
 type TChange = {
@@ -103,6 +106,19 @@ type TFlushPlan = {
 };
 
 const OUTBOX_KEY = "outbox";
+
+/** The lists kept on this device, in `storage.local`: never synced, as a to-do kept there isn't. */
+export const DEVICE_LISTS_KEY = "device-lists";
+
+/**
+ * Reads the lists kept on this device.
+ *
+ * @param value The stored value.
+ * @returns Their IDs.
+ */
+export function readDeviceLists(value: unknown): Set<string> {
+  return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
+}
 
 /**
  * The time to stamp on an edit: now, but never earlier than the version it
@@ -249,16 +265,16 @@ export class SyncTodoRepository implements TTodoRepository {
       const now = this.now();
       let last = this.view(state).at(-1)?.position ?? null;
 
-      const entries = clean.map(({ text, fields }): [string, TTodoRecord] => {
+      const todos = clean.map(({ text, fields }) => {
         last = positionAfter(last);
 
-        return [createId(), encodeTodo({ ...EMPTY_FIELDS, ...fields, text, done: false, position: last, createdAt: now, updatedAt: now })];
+        return { ...draftTodo(text, fields, now), id: createId(), position: last };
       });
-      const location = this.placeNew(state, entries);
+      const changes = this.placeTodos(state, todos, () => now);
 
-      added.push(...entries.map(([id, record]) => decodeTodo(id, record, location, location === "sync")));
+      added.push(...changes.map(({ id, record, location }) => decodeTodo(id, record!, location, location === "sync")));
 
-      return entries.map(([id, record]) => ({ id, record, location }));
+      return changes;
     });
 
     return added;
@@ -297,12 +313,32 @@ export class SyncTodoRepository implements TTodoRepository {
         source: patch.source === undefined ? todo.source : patch.source === null ? null : sanitizeSource(patch.source.url, patch.source.title),
       };
 
+      // Moved into a list kept on this device, it's kept here too, with the list. Moved out of one (not
+      // into another), one kept with its list syncs like the rest of its new list; one kept by hand stays.
+      const keptList = (list: string | null): boolean => list !== null && state.deviceLists.has(list);
+      const moved = next.list !== todo.list;
+      const into = moved && keptList(next.list) && !todo.keepOnDevice;
+      const out = moved && keptList(todo.list) && !keptList(next.list) && todo.keptWithList === true;
+
+      if (into || out) {
+        next.keepOnDevice = into;
+        next.keptWithList = into;
+      }
+
       // Nothing to write when the stored record would be the same.
       if (same(encodeTodo({ ...next, updatedAt: todo.updatedAt }), encodeTodo(todo))) {
         return [];
       }
 
-      return [{ id, record: encodeTodo({ ...next, updatedAt: stampAfter(todo.updatedAt, this.now()) }), location: this.locationOf(state, todo) }];
+      const record = encodeTodo({ ...next, updatedAt: stampAfter(todo.updatedAt, this.now()) });
+
+      if (into) {
+        // Stryker disable next-line StringLiteral: a change's location is only ever compared with "sync".
+        return [{ id, record, location: "device" }];
+      }
+
+      // Out of one, kept or waiting before, it goes to sync if it fits, and waits on the device for room otherwise.
+      return [{ id, record, location: out && todo.location === "device" ? this.placeNew(state, [[id, record]]) : this.locationOf(state, todo) }];
     });
   }
 
@@ -394,7 +430,8 @@ export class SyncTodoRepository implements TTodoRepository {
         return [];
       }
 
-      const record = encodeTodo({ ...todo, keepOnDevice: !synced, updatedAt: stampAfter(todo.updatedAt, this.now()) });
+      // By hand: kept or synced for its own sake, whatever its list.
+      const record = encodeTodo({ ...todo, keepOnDevice: !synced, keptWithList: false, updatedAt: stampAfter(todo.updatedAt, this.now()) });
 
       if (!synced) {
         // Stryker disable next-line StringLiteral: a change's location is only ever compared with "sync".
@@ -406,6 +443,47 @@ export class SyncTodoRepository implements TTodoRepository {
       }
 
       return [{ id, record, location: "sync" }];
+    });
+  }
+
+  /**
+   * Keeps a list on this device, or syncs it again. Kept here, its to-dos stop
+   * syncing, and new ones added to it (or moved into it) stay here too; synced
+   * again, they move to sync, or wait on the device for room there.
+   *
+   * @param listId The list.
+   * @param synced Whether it should be synced.
+   * @returns Once saved.
+   * @throws {TodoError} `sync-unavailable` when syncing it with sync off.
+   */
+  async setListSynced(listId: string, synced: boolean): Promise<void> {
+    await this.mutate((state) => {
+      if (synced && state.mode === "local") {
+        throw new TodoError("sync-unavailable");
+      }
+
+      const lists = new Set(state.deviceLists);
+      const now = this.now();
+      const todos = this.view(state).filter(todo => todo.list === listId);
+
+      if (synced) {
+        lists.delete(listId);
+
+        // The ones kept with the list (not those kept by hand) go together, so they all go to sync, or
+        // all wait for room on the device: none fails halfway.
+        const freed = todos.filter(todo => todo.keptWithList === true).map(todo => ({ ...todo, keepOnDevice: false, keptWithList: false }));
+
+        return { changes: this.placeTodos(state, freed, todo => stampAfter(todo.updatedAt, now), lists), deviceLists: [...lists] };
+      }
+
+      lists.add(listId);
+
+      const changes = todos
+        .filter(todo => !todo.keepOnDevice)
+        // Stryker disable next-line StringLiteral: a change's location is only ever compared with "sync".
+        .map(todo => ({ id: todo.id, record: encodeTodo({ ...todo, keepOnDevice: true, keptWithList: true, updatedAt: stampAfter(todo.updatedAt, now) }), location: "device" as const }));
+
+      return { changes, deviceLists: [...lists] };
     });
   }
 
@@ -470,9 +548,11 @@ export class SyncTodoRepository implements TTodoRepository {
       const now = this.now();
       const changes = this.view(state)
         .filter(todo => todo.list === id)
-        .map(todo => ({ id: todo.id, record: encodeTodo({ ...todo, list: null, updatedAt: stampAfter(todo.updatedAt, now) }), location: this.locationOf(state, todo) }));
+        .map(todo => ({ id: todo.id, record: encodeTodo({ ...todo, list: null, keptWithList: false, updatedAt: stampAfter(todo.updatedAt, now) }), location: this.locationOf(state, todo) }));
+      // Its to-dos kept on the device stay there, in the Inbox: nothing starts syncing that wasn't.
+      const deviceLists = state.deviceLists.has(id) ? [...state.deviceLists].filter(kept => kept !== id) : undefined;
 
-      return { changes, docs: { lists: encodeLists(lists) } };
+      return { changes, docs: { lists: encodeLists(lists) }, deviceLists };
     });
   }
 
@@ -602,7 +682,7 @@ export class SyncTodoRepository implements TTodoRepository {
         return;
       }
 
-      const relevant = (key: string): boolean => key === OUTBOX_KEY || idFromKey(key) !== null || idFromTrashKey(key) !== null
+      const relevant = (key: string): boolean => key === OUTBOX_KEY || key === DEVICE_LISTS_KEY || idFromKey(key) !== null || idFromTrashKey(key) !== null
         || isOneOf(DOC_KEYS, key);
 
       if (Object.keys(changes).some(relevant)) {
@@ -659,6 +739,7 @@ export class SyncTodoRepository implements TTodoRepository {
       trashRecords: readTrash(local),
       outbox,
       docs,
+      deviceLists: readDeviceLists(local[DEVICE_LISTS_KEY]),
     };
   }
 
@@ -705,6 +786,7 @@ export class SyncTodoRepository implements TTodoRepository {
       trash: [...state.trashRecords].filter(([id]) => !live.has(id)).map(([id, record]) => decodeTrashed(id, record)).sort((a, b) => b.deletedAt - a.deletedAt),
       lists: parseLists(state.docs.lists),
       prefs: parsePrefs(state.docs.prefs),
+      deviceLists: [...state.deviceLists],
       status: {
         mode: state.mode,
         pending: Object.keys(state.outbox).length,
@@ -788,17 +870,18 @@ export class SyncTodoRepository implements TTodoRepository {
     return todo.location;
   }
 
-  // To-dos the user kept on the device go there; the rest go to sync if they fit.
-  private placeTodos(state: TState, todos: ReadonlyArray<TTodo>, stamp: (todo: TTodo) => number): Array<TChange> {
-    const encode = (todo: TTodo): [string, TTodoRecord] => [todo.id, encodeTodo({ ...todo, updatedAt: stamp(todo) })];
-    const kept = todos.filter(todo => todo.keepOnDevice).map(encode);
-    const others = todos.filter(todo => !todo.keepOnDevice).map(encode);
-    const location = this.placeNew(state, others);
+  // To-dos kept on the device, by hand or with their list, go there; the rest go to sync together if they fit.
+  private placeTodos(state: TState, todos: ReadonlyArray<TTodo>, stamp: (todo: TTodo) => number, keptLists: ReadonlySet<string> = state.deviceLists): Array<TChange> {
+    const entries = todos.map((todo) => {
+      const withList = todo.keepOnDevice ? todo.keptWithList === true : todo.list !== null && keptLists.has(todo.list);
+      const kept = todo.keepOnDevice || withList;
 
-    return [
-      ...kept.map(([id, record]) => ({ id, record, location: "device" as const })),
-      ...others.map(([id, record]) => ({ id, record, location })),
-    ];
+      return { id: todo.id, kept, record: encodeTodo({ ...todo, keepOnDevice: kept, keptWithList: withList, updatedAt: stamp(todo) }) };
+    });
+    const location = this.placeNew(state, entries.filter(entry => !entry.kept).map(entry => [entry.id, entry.record]));
+
+    // Stryker disable next-line StringLiteral: a change's location is only ever compared with "sync".
+    return entries.map(({ id, kept, record }) => ({ id, record, location: kept ? "device" : location }));
   }
 
   // Sync when the new to-dos fit within the safety margin, otherwise the device.
@@ -837,15 +920,15 @@ export class SyncTodoRepository implements TTodoRepository {
     await withLock(LOCK_NAME, async () => {
       const state = await this.readState();
       const planned = plan(state);
-      const { changes = [], docs = {} } = Array.isArray(planned) ? { changes: planned } : planned;
+      const { changes = [], docs = {}, deviceLists } = Array.isArray(planned) ? { changes: planned } : planned;
       const docEntries = Object.entries(docs) as Array<[TDocKey, unknown]>;
 
-      if (changes.length === 0 && docEntries.length === 0) {
+      if (changes.length === 0 && docEntries.length === 0 && deviceLists === undefined) {
         return;
       }
 
       const outbox = { ...state.outbox };
-      const localSet: Record<string, unknown> = {};
+      const localSet: Record<string, unknown> = deviceLists === undefined ? {} : { [DEVICE_LISTS_KEY]: [...deviceLists] };
       const localRemove: Array<string> = [];
 
       // Documents: queued for sync, or straight to the device when sync is off.

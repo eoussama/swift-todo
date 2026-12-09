@@ -3,9 +3,13 @@
   import type { TSort } from "@/lib/todos/sort";
   import type { TListAction, TListFilter } from "@/lib/todos/view";
 
+  import ArchiveIcon from "@lucide/svelte/icons/archive";
   import CheckCheckIcon from "@lucide/svelte/icons/check-check";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+  import CloudIcon from "@lucide/svelte/icons/cloud";
+  import CloudOffIcon from "@lucide/svelte/icons/cloud-off";
   import EraserIcon from "@lucide/svelte/icons/eraser";
+  import EyeOffIcon from "@lucide/svelte/icons/eye-off";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import TrashIcon from "@lucide/svelte/icons/trash";
   import { ContextMenu } from "bits-ui";
@@ -15,7 +19,7 @@
   import * as DropdownMenu from "@/lib/components/ui/dropdown-menu";
   import { readDraft, saveDraft } from "@/lib/drafts.svelte";
   import { hints } from "@/lib/hints.svelte";
-  import { listLabel, MAX_LIST_NAME_LENGTH, MAX_LISTS } from "@/lib/todos/lists";
+  import { listLabel, MAX_LIST_NAME_LENGTH, MAX_LISTS, shownLists } from "@/lib/todos/lists";
   import { mergeProps } from "@/lib/utils";
 
   import SortMenu, { SORT_ICONS, sortLabel } from "./SortMenu.svelte";
@@ -37,18 +41,48 @@
     sortOf: (filter: TListFilter) => TSort;
     /** Sorts a tab's to-dos another way (its menu's "Sort by"). */
     onsort: (filter: TListFilter, sort: TSort) => void;
+    /** Whether a list is kept on this device. */
+    onDevice: (id: string) => boolean;
+    /** False when sync is off in this browser: then there's nothing to keep a list from. */
+    syncAvailable: boolean;
   };
 
-  const { lists, active, onselect, onadd, count, onaction, sortOf, onsort }: Props = $props();
+  const { lists, active, onselect, onadd, count, onaction, sortOf, onsort, onDevice, syncAvailable }: Props = $props();
+
+  type TTabAction = { action: TListAction; label: string; icon: typeof CheckCheckIcon; disabled: boolean; destructive: boolean };
+
+  // Kept on this device, and so marked: only where sync is there to be kept from.
+  const isKept = (tab: TTab): boolean => syncAvailable && tab.own && onDevice(tab.id);
 
   // What a tab's menu offers, the same from a right-click and from the open tab's own chevron.
+  // A list's own tab can also be kept on this device (or synced again), hidden or archived.
   // Erasing and deleting are red, under a line, as erasing is in a row's menu.
-  function tabActions(id: TListFilter, counted: { total: number; open: number }) {
+  function tabActions(tab: TTab, counted: { total: number; open: number }): Array<TTabAction> {
+    const kept = isKept(tab);
+
     return [
-      { action: "complete" as const, label: i18n.t("lists.menu.complete"), icon: CheckCheckIcon, disabled: counted.open === 0, destructive: false },
-      { action: "erase" as const, label: i18n.t("lists.menu.erase"), icon: EraserIcon, disabled: counted.total === 0, destructive: true },
-      ...(lists.some(list => list.id === id) ? [{ action: "delete" as const, label: i18n.t("lists.menu.delete"), icon: TrashIcon, disabled: false, destructive: true }] : []),
+      { action: "complete", label: i18n.t("lists.menu.complete"), icon: CheckCheckIcon, disabled: counted.open === 0, destructive: false },
+      ...(tab.own && syncAvailable
+        ? [{ action: kept ? "sync" as const : "keep" as const, label: i18n.t(kept ? "lists.menu.sync" : "lists.menu.keep"), icon: kept ? CloudIcon : CloudOffIcon, disabled: false, destructive: false }]
+        : []),
+      ...(tab.own
+        ? [
+          { action: "hide" as const, label: i18n.t("lists.menu.hide"), icon: EyeOffIcon, disabled: false, destructive: false },
+          { action: "archive" as const, label: i18n.t("lists.menu.archive"), icon: ArchiveIcon, disabled: false, destructive: false },
+        ]
+        : []),
+      { action: "erase", label: i18n.t("lists.menu.erase"), icon: EraserIcon, disabled: counted.total === 0, destructive: true },
+      ...(tab.own ? [{ action: "delete" as const, label: i18n.t("lists.menu.delete"), icon: TrashIcon, disabled: false, destructive: true }] : []),
     ];
+  }
+
+  // A tab's tooltip: its name, how it's sorted (if not by hand), and whether it's kept on this device.
+  function tabTitle(tab: TTab, sorted: TSort): string {
+    return [
+      tab.label,
+      ...(sorted === "manual" ? [] : [i18n.t("lists.sort.sorted", [sortLabel(sorted)])]),
+      ...(isKept(tab) ? [i18n.t("lists.kept")] : []),
+    ].join(" · ");
   }
 
   // The open tab, clicked again (or Enter on it), opens its menu below it.
@@ -57,13 +91,16 @@
 
   const itemClass = "flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
 
-  type TTab = { id: TListFilter; label: string };
+  type TTab = { id: TListFilter; label: string; own: boolean };
+
+  // The lists with a tab: hidden and archived ones have none.
+  const shown = $derived(shownLists(lists));
 
   const tabs = $derived<Array<TTab>>([
-    { id: "all", label: i18n.t("lists.all") },
-    { id: "today", label: i18n.t("focus.today") },
-    { id: "inbox", label: i18n.t("lists.inbox") },
-    ...lists.map(list => ({ id: list.id, label: listLabel(list) })),
+    { id: "all", label: i18n.t("lists.all"), own: false },
+    { id: "today", label: i18n.t("focus.today"), own: false },
+    { id: "inbox", label: i18n.t("lists.inbox"), own: false },
+    ...shown.map(list => ({ id: list.id, label: listLabel(list), own: true })),
   ]);
   const openTab = $derived(tabs.find(tab => tab.id === active));
 
@@ -100,6 +137,8 @@
     strip.scrollLeft += event.deltaY;
   }
 
+  const tabElement = (id: string): HTMLElement | null => strip?.querySelector<HTMLElement>(`#tab-${CSS.escape(id)}`) ?? null;
+
   $effect(() => {
     // Measure again whenever the tabs or the new-list field change what's in the strip.
     void [tabs, adding];
@@ -128,10 +167,8 @@
   function selectId(id: TListFilter, focus = true): void {
     onselect(id);
     void tick().then(() => {
-      const element = strip?.querySelector<HTMLElement>(`#tab-${CSS.escape(id)}`);
-
       if (focus) {
-        element?.focus();
+        tabElement(id)?.focus();
       }
 
       reveal(id);
@@ -140,9 +177,9 @@
 
   // Scrolls the strip sideways, only as far as it takes to show a tab clear of the faded edges.
   function reveal(id: TListFilter): void {
-    const element = strip?.querySelector<HTMLElement>(`#tab-${CSS.escape(id)}`);
+    const element = tabElement(id);
 
-    if (strip === null || element === null || element === undefined) {
+    if (strip === null || element === null) {
       return;
     }
 
@@ -276,7 +313,19 @@
         <ContextMenu.Trigger>
           {#snippet child({ props })}
             <button
-              {...props}
+              {...mergeProps(props, {
+                onclick: (event: MouseEvent) => {
+                  if (selected) {
+                    tabMenuAnchor = event.currentTarget as HTMLElement;
+                    tabMenuOpen = true;
+                    hints.done("tabs");
+                  }
+                  else {
+                    select(index);
+                  }
+                },
+                onkeydown: (event: KeyboardEvent) => onkeydown(event, index),
+              })}
               type="button"
               role="tab"
               id="tab-{tab.id}"
@@ -292,20 +341,14 @@
                 counted.open === 0 && !selected && "border-border/50 opacity-60",
               ]}
               data-quiet={counted.open === 0 ? "" : undefined}
-              title={sorted === "manual" ? tab.label : `${tab.label} · ${i18n.t("lists.sort.sorted", [sortLabel(sorted)])}`}
-              onclick={(event) => {
-                if (selected) {
-                  tabMenuAnchor = event.currentTarget;
-                  tabMenuOpen = true;
-                  hints.done("tabs");
-                }
-                else {
-                  select(index);
-                }
-              }}
-              onkeydown={event => onkeydown(event, index)}
+              title={tabTitle(tab, sorted)}
             >
               <span class="min-w-0 truncate py-px pr-0.5">{tab.label}</span>
+              {#if isKept(tab)}
+                <!-- Kept on this device: its to-dos don't sync. -->
+                <CloudOffIcon class="ml-0.5 size-3 shrink-0 opacity-60" aria-hidden="true" data-kept />
+                <span class="sr-only">, {i18n.t("lists.kept")}</span>
+              {/if}
               {#if sorted !== "manual"}
                 {@const SortIcon = SORT_ICONS[sorted]}
                 <!-- Sorted some other way than by hand, which is why its to-dos don't drag. -->
@@ -323,8 +366,9 @@
           >
             <SortMenu sort={sorted} onsort={next => onsort(tab.id, next)} />
             <ContextMenu.Separator class="-mx-1 my-1 h-px bg-border" />
-            {#each tabActions(tab.id, counted) as item, i (item.action)}
-              {#if item.destructive && i === 1}
+            {@const actions = tabActions(tab, counted)}
+            {#each actions as item, i (item.action)}
+              {#if item.destructive && !actions[i - 1]!.destructive}
                 <ContextMenu.Separator class="-mx-1 my-1 h-px bg-border" />
               {/if}
               <ContextMenu.Item
@@ -354,8 +398,9 @@
       >
         <SortMenu sort={sortOf(openTab.id)} onsort={next => onsort(openTab.id, next)} />
         <DropdownMenu.Separator />
-        {#each tabActions(openTab.id, count(openTab.id)) as item, i (item.action)}
-          {#if item.destructive && i === 1}
+        {@const actions = tabActions(openTab, count(openTab.id))}
+        {#each actions as item, i (item.action)}
+          {#if item.destructive && !actions[i - 1]!.destructive}
             <DropdownMenu.Separator />
           {/if}
           <DropdownMenu.Item
