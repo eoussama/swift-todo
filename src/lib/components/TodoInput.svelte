@@ -1,5 +1,6 @@
 <script lang="ts">
   import CalendarIcon from "@lucide/svelte/icons/calendar";
+  import CopyIcon from "@lucide/svelte/icons/copy";
   import PencilLineIcon from "@lucide/svelte/icons/pencil-line";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import RepeatIcon from "@lucide/svelte/icons/repeat";
@@ -34,9 +35,11 @@
     tags?: ReadonlyArray<string>;
     /** Files pasted or dropped on it, attached to the to-do once it's added. */
     files?: Array<File>;
+    /** Says where a to-do with the same text already is ("Already on this list"), or `null`. */
+    duplicate?: (text: string) => string | null;
   };
 
-  let { onadd, onnavigatedown, ondetails, tags = [], files = $bindable([]) }: Props = $props();
+  let { onadd, onnavigatedown, ondetails, tags = [], files = $bindable([]), duplicate = () => null }: Props = $props();
 
   /** The counter shows once this few characters are left. */
   const COUNTER_THRESHOLD = 50;
@@ -73,6 +76,9 @@
   // Worked out once for the chip and the status line.
   const dueLabel = $derived(parsed.due === null ? null : formatDue(parsed.due, new Date()).label);
   const ruleLabel = $derived(parsed.repeat === null ? null : formatRule(parsed.repeat));
+
+  // The same to-do already there, said as it's typed: only said, it can still be added.
+  const already = $derived(empty ? null : duplicate(understood ? parsed.text : value));
 
   $effect(() => {
     // Typing something new brings parsing back.
@@ -294,32 +300,43 @@
     </div>
   {/if}
 
-  {#if understood && suggestions.length === 0}
-    <!-- What the text was understood as; the ✕ keeps the words as plain text instead. Screen readers hear the
-         status below, so only the ✕ is left for them here. -->
-    <div class="absolute top-full left-[52px] z-20 mt-1 flex items-center gap-1 rounded-full border-2 border-border bg-sheet py-0.5 pr-0.5 pl-2 text-[12px] font-extrabold shadow-sticker-sm">
-      {#if parsed.due !== null}
-        <CalendarIcon class="size-3.5" aria-hidden="true" />
-        <span aria-hidden="true">{dueLabel}</span>
+  {#if (understood || already !== null) && suggestions.length === 0}
+    <!-- Under the line: what the text was understood as, and whether it's on the list already. -->
+    <div class="pointer-events-none absolute top-full right-2 left-[52px] z-20 mt-1 flex flex-wrap items-center gap-1 [&>*]:pointer-events-auto">
+      {#if understood}
+        <!-- What the text was understood as; the ✕ keeps the words as plain text instead. Screen readers hear the
+             status below, so only the ✕ is left for them here. -->
+        <div class="flex items-center gap-1 rounded-full border-2 border-border bg-sheet py-0.5 pr-0.5 pl-2 text-[12px] font-extrabold shadow-sticker-sm">
+          {#if parsed.due !== null}
+            <CalendarIcon class="size-3.5" aria-hidden="true" />
+            <span aria-hidden="true">{dueLabel}</span>
+          {/if}
+          {#if parsed.repeat !== null}
+            <RepeatIcon class="ml-1 size-3.5" aria-hidden="true" />
+            <span aria-hidden="true">{ruleLabel}</span>
+          {/if}
+          <Tip label={i18n.t("input.ignore")}>
+            {#snippet children(tip)}
+              <button
+                {...mergeProps(tip, { onclick: () => (ignoreParse = true) })}
+                type="button"
+                tabindex={-1}
+                class="-my-1 ml-0.5 grid size-6 place-items-center rounded-full hover:bg-muted"
+                aria-label={i18n.t("input.ignore")}
+                onmousedown={event => event.preventDefault()}
+              >
+                <XIcon class="size-3" strokeWidth={3} />
+              </button>
+            {/snippet}
+          </Tip>
+        </div>
       {/if}
-      {#if parsed.repeat !== null}
-        <RepeatIcon class="ml-1 size-3.5" aria-hidden="true" />
-        <span aria-hidden="true">{ruleLabel}</span>
+      {#if already !== null}
+        <p class="flex min-w-0 items-center gap-1 rounded-full border-2 border-border bg-sheet px-2 py-0.5 text-[12px] font-extrabold text-warning shadow-sticker-sm" data-duplicate aria-hidden="true">
+          <CopyIcon class="size-3.5 shrink-0" />
+          <span class="truncate">{already}</span>
+        </p>
       {/if}
-      <Tip label={i18n.t("input.ignore")}>
-        {#snippet children(tip)}
-          <button
-            {...mergeProps(tip, { onclick: () => (ignoreParse = true) })}
-            type="button"
-            tabindex={-1}
-            class="-my-1 ml-0.5 grid size-6 place-items-center rounded-full hover:bg-muted"
-            aria-label={i18n.t("input.ignore")}
-            onmousedown={event => event.preventDefault()}
-          >
-            <XIcon class="size-3" strokeWidth={3} />
-          </button>
-        {/snippet}
-      </Tip>
     </div>
   {/if}
 
@@ -338,6 +355,7 @@
     {understood && suggestions.length === 0
       ? i18n.t("item.understoodAs", [[dueLabel, ruleLabel].filter(part => part !== null && part !== "").join(", ")])
       : ""}
+    {already === null || suggestions.length > 0 ? "" : already}
     {milestone === null ? "" : i18n.t("input.charactersLeft", milestone)}
   </p>
 </form>

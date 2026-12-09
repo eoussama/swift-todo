@@ -42,6 +42,8 @@
   import { formatClock, remainingMs } from "@/lib/time/timer";
   import { isInToday } from "@/lib/time/today";
   import { toast } from "@/lib/toast";
+  import { findDuplicate, indexTodos } from "@/lib/todos/duplicates";
+  import { listLabel } from "@/lib/todos/lists";
   import { draftTodo, shownText } from "@/lib/todos/model";
   import { stageOf, statusOf } from "@/lib/todos/status";
   import { createTodoRepository } from "@/lib/todos/sync-repository";
@@ -149,6 +151,27 @@
   });
   // Hidden to-dos keep their tags to themselves; archived lists, theirs.
   const tags = $derived(collectTags(store.active.filter(todo => !todo.hidden)));
+
+  // The same to-do, open, already somewhere: on this list, or in which. Indexed once per change, not per key.
+  const openTexts = $derived(indexTodos(store.active));
+
+  function duplicateOf(text: string): string | null {
+    // One on this list comes first, so it doesn't send the user to another.
+    const found = findDuplicate(text, openTexts, todo => store.visible.includes(todo));
+
+    if (found === null) {
+      return null;
+    }
+
+    if (store.visible.some(todo => todo.id === found.id)) {
+      return i18n.t("input.duplicate.here");
+    }
+
+    // A list that's gone files it in the Inbox.
+    const where = store.lists.find(entry => entry.id === found.list);
+
+    return i18n.t("input.duplicate.elsewhere", [where === undefined ? i18n.t("lists.inbox") : listLabel(where)]);
+  }
 
   let input = $state<TodoInput | null>(null);
   let list = $state<TodoList | null>(null);
@@ -597,7 +620,7 @@
             onexit={() => setFocusing(false)}
           />
         {:else}
-          <TodoInput bind:this={input} bind:files={pendingFiles} {tags} onadd={add} ondetails={details} onnavigatedown={() => list?.focusFirst()} />
+          <TodoInput bind:this={input} bind:files={pendingFiles} {tags} duplicate={duplicateOf} onadd={add} ondetails={details} onnavigatedown={() => list?.focusFirst()} />
 
           <!-- Always there and empty at first, so turning a tag filter on is announced. -->
           <p class="sr-only" role="status">{store.tagFilter === null ? "" : i18n.t("tags.showing", [store.tagFilter])}</p>

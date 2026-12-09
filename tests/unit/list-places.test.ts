@@ -2,6 +2,7 @@ import type { TList } from "~/lib/todos/lists";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { findDuplicate, indexTodos } from "~/lib/todos/duplicates";
 import { DEFAULT_SYNC_LIMITS } from "~/lib/todos/limits";
 import { encodeLists, encodeListState, moveInOrder, openLists, parseLists, reorderShown, shownLists, withListState } from "~/lib/todos/lists";
 import { DEVICE_LISTS_KEY, readDeviceLists } from "~/lib/todos/sync-repository";
@@ -84,6 +85,23 @@ describe("lists put away", () => {
     expect(moveInOrder(["a", "b", "c"], "b", -3)).toEqual(["b", "a", "c"]);
     expect(moveInOrder(["a", "b", "c"], "b", 9)).toEqual(["a", "c", "b"]);
     expect(moveInOrder(["a", "b"], "z", 0)).toEqual(["a", "b"]);
+  });
+});
+
+describe("duplicates", () => {
+  it("finds an open to-do with the same text, spacing and case aside", () => {
+    const todos = [todo("Buy milk", null, { done: true }), todo("Secret", null, { hidden: true }), todo("Buy  MILK", "work01"), todo("buy milk", null)];
+    const index = indexTodos(todos);
+
+    // The first open one with that text.
+    expect(findDuplicate(" buy milk ", index)).toBe(todos[2]);
+    // Done ones are done; hidden ones keep their text to themselves.
+    expect(findDuplicate("secret", index)).toBeNull();
+    expect(findDuplicate("Buy bread", index)).toBeNull();
+    expect(findDuplicate("   ", indexTodos([todo("", null)]))).toBeNull();
+    // One on the open list comes first.
+    expect(findDuplicate("buy milk", index, item => item === todos[3])).toBe(todos[3]);
+    expect(findDuplicate("buy milk", index, () => false)).toBe(todos[2]);
   });
 });
 

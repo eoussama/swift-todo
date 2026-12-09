@@ -14,6 +14,9 @@ input:
   add: Add to-do
   details: Add with details…
   ignore: Keep the words as typed
+  duplicate:
+    here: Already on this list
+    elsewhere: Already in “$1”
   charactersLeft:
     0: No characters left
     1: 1 character left

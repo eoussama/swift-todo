@@ -624,3 +624,30 @@ test.describe("tab tooltips", () => {
     await expect(popup.getByRole("tab", { name: "Today" })).toHaveAttribute("title", "Today · Nothing here yet");
   });
 });
+
+test.describe("duplicates", () => {
+  test("says a to-do is already there as it's typed, and still adds it", async ({ popup }) => {
+    await addTodos(popup, "Buy milk");
+    await popup.getByRole("button", { name: "New list" }).click();
+    await popup.keyboard.type("Errands");
+    await popup.keyboard.press("Enter");
+
+    const input = popup.getByLabel("New to-do");
+    const notice = popup.locator("[data-duplicate]");
+
+    await input.fill("buy  MILK");
+    await expect(notice).toHaveText("Already in “Inbox”");
+    await expect(popup.getByRole("status").filter({ hasText: "Already in “Inbox”" })).toBeAttached();
+
+    await popup.getByRole("tab", { name: "All" }).click();
+    await input.fill("Buy milk tomorrow");
+    // What's added is "Buy milk", due tomorrow: the same to-do.
+    await expect(notice).toHaveText("Already on this list");
+    await input.fill("Buy bread");
+    await expect(notice).toHaveCount(0);
+
+    await input.fill("Buy milk");
+    await input.press("Enter");
+    await expect.poll(async () => listedTexts(popup)).toEqual(["Buy milk", "Buy milk"]);
+  });
+});
