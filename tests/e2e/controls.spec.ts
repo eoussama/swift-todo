@@ -188,6 +188,12 @@ test.describe("row menus", () => {
 });
 
 test.describe("menus from the pointer", () => {
+  test("give the shortcuts' close button a tooltip, as every icon-only button has", async ({ popup }) => {
+    await popup.getByRole("button", { name: "Keyboard shortcuts" }).click();
+    await popup.getByRole("dialog").getByRole("button", { name: "Close" }).hover();
+    await expect(popup.locator("[data-slot=tooltip-content]", { hasText: "Close" })).toBeVisible();
+  });
+
   test("open another row's or tab's menu on a right-click with one open, never the browser's", async ({ popup }) => {
     await addTodos(popup, "Alpha", "Beta");
 

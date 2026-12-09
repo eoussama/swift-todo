@@ -160,6 +160,9 @@ test.describe("attachments", () => {
     await input.fill("Review the mockups");
     expect(await paste(input, [{ name: "mockup.fig", type: "" }, { name: "notes.txt", type: "text/plain" }])).toBe(true);
     await expect(pending.getByRole("listitem")).toHaveText(["mockup.fig", "notes.txt"]);
+    // Icon-only, it says what it does in a tooltip.
+    await pending.getByRole("button", { name: "Don't attach notes.txt" }).hover();
+    await expect(popup.locator("[data-slot=tooltip-content]", { hasText: "Don't attach notes.txt" })).toBeVisible();
     await pending.getByRole("button", { name: "Don't attach notes.txt" }).click();
     await expect(pending.getByRole("listitem")).toHaveText(["mockup.fig"]);
 

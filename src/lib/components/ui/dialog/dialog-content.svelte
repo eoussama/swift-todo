@@ -44,9 +44,9 @@
     {#if showCloseButton}
       <DialogPrimitive.Close data-slot="dialog-close">
         {#snippet child({ props })}
-          <Button variant="ghost" class="absolute top-2 right-2" size="icon-sm" {...props}>
+          <!-- Icon-only, so it says what it does in a tooltip, as every icon-only button does. -->
+          <Button variant="ghost" class="absolute top-2 right-2" size="icon-sm" tooltip={i18n.t("view.close")} tooltipSide="bottom" {...props}>
             <XIcon />
-            <span class="sr-only">{i18n.t("view.close")}</span>
           </Button>
         {/snippet}
       </DialogPrimitive.Close>

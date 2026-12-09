@@ -148,6 +148,9 @@
   import { ConfirmTwice } from "@/lib/components/confirm.svelte";
   import { Button } from "@/lib/components/ui/button";
   import * as Dialog from "@/lib/components/ui/dialog";
+  import { mergeProps } from "@/lib/utils";
+
+  import Tip from "./Tip.svelte";
 
 
 
@@ -278,14 +281,18 @@
         {@const stored = item.stored}
         <li class="flex items-center gap-2 rounded-md bg-(--row-hover) p-1 pr-1.5" data-attachment={item.name}>
           {#if isPicture(item.type)}
-            <button
-              type="button"
-              class="size-10 shrink-0 overflow-hidden rounded-[4px] border-2 border-border bg-sheet outline-none focus-visible:focus-ring"
-              aria-label={i18n.t("attach.preview", [item.name])}
-              onclick={() => (previewing = item)}
-            >
-              {#if urls[item.key]}<img src={urls[item.key]} alt="" class="size-full object-cover" />{/if}
-            </button>
+            <Tip label={i18n.t("attach.preview", [item.name])}>
+              {#snippet children(tip)}
+                <button
+                  {...mergeProps(tip, { onclick: () => (previewing = item) })}
+                  type="button"
+                  class="size-10 shrink-0 overflow-hidden rounded-[4px] border-2 border-border bg-sheet outline-none focus-visible:focus-ring"
+                  aria-label={i18n.t("attach.preview", [item.name])}
+                >
+                  {#if urls[item.key]}<img src={urls[item.key]} alt="" class="size-full object-cover" />{/if}
+                </button>
+              {/snippet}
+            </Tip>
           {:else}
             <span class="grid size-10 shrink-0 place-items-center rounded-[4px] border-2 border-border/50 bg-sheet text-muted-foreground" aria-hidden="true">
               <FileIcon class="size-4" />
