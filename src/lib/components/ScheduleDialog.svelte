@@ -95,24 +95,27 @@
 </script>
 
 <TodoDialog bind:open {todo} title={i18n.t("schedule.title")} description={text => i18n.t("schedule.description", [text])}>
-  <div class="grid grid-cols-3 gap-1.5">
-    <Button variant="outline" size="sm" onclick={() => quick(0)}>{i18n.t("schedule.today")}</Button>
-    <Button variant="outline" size="sm" onclick={() => quick(1)}>{i18n.t("schedule.tomorrow")}</Button>
-    <Button variant="outline" size="sm" onclick={() => quick(7)}>{i18n.t("schedule.nextWeek")}</Button>
-  </div>
+  <!-- The picking scrolls when the popup is short; the buttons below stay. -->
+  <Dialog.Body class="gap-3">
+    <div class="grid grid-cols-3 gap-1.5">
+      <Button variant="outline" size="sm" onclick={() => quick(0)}>{i18n.t("schedule.today")}</Button>
+      <Button variant="outline" size="sm" onclick={() => quick(1)}>{i18n.t("schedule.tomorrow")}</Button>
+      <Button variant="outline" size="sm" onclick={() => quick(7)}>{i18n.t("schedule.nextWeek")}</Button>
+    </div>
 
-  <!-- The week's seven days spread across the whole box. -->
-  <Calendar type="single" preventDeselect bind:value={date} {locale} calendarLabel={i18n.t("schedule.date")} class="w-full rounded-md border-2 border-border p-2 [--cell-size:2rem] [&_tr]:justify-between" />
+    <!-- The week's seven days spread across the whole box. -->
+    <Calendar type="single" preventDeselect bind:value={date} {locale} calendarLabel={i18n.t("schedule.date")} class="w-full rounded-md border-2 border-border p-2 [--cell-size:2rem] [&_tr]:justify-between" />
 
-  <div class="flex items-center gap-2">
-    <Switch id="schedule-with-time" bind:checked={withTime} />
-    <label for="schedule-with-time" class="cursor-pointer text-[13px] font-bold">{i18n.t("schedule.addTime")}</label>
-    {#if withTime}
-      <TimeInput bind:value={time} bind:partial={timePartial} label={i18n.t("schedule.time")} class="ml-auto" />
-    {/if}
-  </div>
-  <!-- Always there (and empty while the time is whole), so the reason Save waits is announced when it appears. -->
-  <p class="-mt-1 text-right text-xs font-bold text-muted-foreground empty:hidden" id="schedule-time-hint" role="status">{withTime && !ready && date !== undefined ? i18n.t("schedule.timeIncomplete") : ""}</p>
+    <div class="flex items-center gap-2">
+      <Switch id="schedule-with-time" bind:checked={withTime} />
+      <label for="schedule-with-time" class="cursor-pointer text-[13px] font-bold">{i18n.t("schedule.addTime")}</label>
+      {#if withTime}
+        <TimeInput bind:value={time} bind:partial={timePartial} label={i18n.t("schedule.time")} class="ml-auto" />
+      {/if}
+    </div>
+    <!-- Always there (and empty while the time is whole), so the reason Save waits is announced when it appears. -->
+    <p class="-mt-1 text-right text-xs font-bold text-muted-foreground empty:hidden" id="schedule-time-hint" role="status">{withTime && !ready && date !== undefined ? i18n.t("schedule.timeIncomplete") : ""}</p>
+  </Dialog.Body>
 
   <!-- Sized to this dialog's padding, so the band lines up with the edges. -->
   <Dialog.Footer class="-mx-3 -mb-3 flex-row justify-between gap-2 rounded-b-md p-3">

@@ -144,6 +144,38 @@ test.describe("view in full", () => {
     await expect.poll(async () => Object.keys((await stored(storage, "Send the invoice")) ?? {}).filter(key => ["l", "w", "r", "s", "y"].includes(key))).toEqual([]);
   });
 
+  test("keeps its title and its buttons in view in a short popup, what's between them scrolling", async ({ popup }) => {
+    await addTodos(popup, "Short popup");
+    await popup.setViewportSize({ width: 380, height: 400 });
+    await rowAction(row(popup, "Short popup"), "Edit in full");
+
+    const view = popup.getByRole("dialog", { name: "To-do" });
+    const save = view.getByRole("button", { name: "Save" });
+    const body = view.locator("[data-slot=dialog-body]");
+
+    await expect(save).toBeInViewport();
+    // Cut short, it fades out at the edge it goes on past.
+    await expect(body).toHaveAttribute("data-fade-bottom", "");
+    await expect(body).not.toHaveAttribute("data-fade-top");
+
+    const before = (await save.boundingBox())!.y;
+
+    await body.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    expect(await body.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    expect((await save.boundingBox())!.y).toBe(before);
+    await expect(body).toHaveAttribute("data-fade-top", "");
+    await expect(body).not.toHaveAttribute("data-fade-bottom");
+    await expect(view.getByRole("heading", { name: "To-do" })).toBeInViewport();
+
+    // Read, its buttons stay in view too.
+    await view.getByRole("button", { name: "Cancel" }).click();
+    await rowAction(row(popup, "Short popup"), "View in full");
+    await expect(view.getByRole("button", { name: "Close" })).toBeInViewport();
+    await expect(view.getByRole("button", { name: "Copy" })).toBeInViewport();
+  });
+
   test("takes the time away with the date", async ({ popup }) => {
     await addTodos(popup, "Call the bank tomorrow 3pm");
 

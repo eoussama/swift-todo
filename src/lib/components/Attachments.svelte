@@ -327,10 +327,11 @@
   <Dialog.Content class="flex max-h-[calc(100%-24px)] w-[348px] flex-col gap-3 bg-sheet p-3" showCloseButton={false}>
     {#if previewing !== null}
       {@const item = previewing}
-      <Dialog.Title class="truncate pr-2 text-[14px] font-extrabold" title={item.name}>{item.name}</Dialog.Title>
+      <Dialog.Title class="shrink-0 truncate pr-2 text-[14px] font-extrabold" title={item.name}>{item.name}</Dialog.Title>
       <Dialog.Description class="sr-only">{formatSize(item.size)}</Dialog.Description>
+      <!-- The picture gives way when the popup is short; its buttons stay in view. -->
       <img src={urls[item.key]} alt={item.name} class="max-h-[340px] min-h-0 w-full rounded-md border-2 border-border bg-(--row-hover) object-contain" data-preview />
-      <div class="flex items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2">
         {#if item.stored !== null}
           {@const stored = item.stored}
           <Button variant="outline" size="sm" onclick={() => void copyImage(stored)}><CopyIcon />{i18n.t("attach.copy")}</Button>

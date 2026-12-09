@@ -346,211 +346,215 @@
 
     {#if todo !== null}
       {#if editing}
-        <form class="-m-1.5 flex min-h-0 flex-col gap-3 overflow-y-auto p-1.5" onsubmit={save} novalidate>
-          <textarea
-            bind:this={editor}
-            bind:value={draft}
-            use:autosize={draft}
-            class="min-h-24 w-full shrink-0 resize-none rounded-md border-2 border-border bg-sheet px-2.5 py-2 text-[16px] leading-[24px] font-bold outline-none [field-sizing:content] focus-visible:focus-ring aria-invalid:border-destructive"
-            aria-label={i18n.t("item.editLabel")}
-            aria-invalid={tried && textEmpty}
-            maxlength={TODO_LIMITS.maxTextLength}
-            onkeydown={onEditorKeydown}
-          ></textarea>
+        <!-- The fields scroll when the popup is short; Cancel and Save stay in view below them. -->
+        <form class="flex min-h-0 flex-col gap-3" onsubmit={save} novalidate>
+          <Dialog.Body class="gap-3">
+            <textarea
+              bind:this={editor}
+              bind:value={draft}
+              use:autosize={draft}
+              class="min-h-24 w-full shrink-0 resize-none rounded-md border-2 border-border bg-sheet px-2.5 py-2 text-[16px] leading-[24px] font-bold outline-none [field-sizing:content] focus-visible:focus-ring aria-invalid:border-destructive"
+              aria-label={i18n.t("item.editLabel")}
+              aria-invalid={tried && textEmpty}
+              maxlength={TODO_LIMITS.maxTextLength}
+              onkeydown={onEditorKeydown}
+            ></textarea>
 
-          <div class="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2">
-            <div class={labelClass}>
-              <span aria-hidden="true">{i18n.t("view.date")}</span>
-              <DateInput bind:value={draftDate} label={i18n.t("view.date")} empty={i18n.t("schedule.clear")} clear={i18n.t("schedule.remove")} />
+            <div class="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2">
+              <div class={labelClass}>
+                <span aria-hidden="true">{i18n.t("view.date")}</span>
+                <DateInput bind:value={draftDate} label={i18n.t("view.date")} empty={i18n.t("schedule.clear")} clear={i18n.t("schedule.remove")} />
+              </div>
+              <div class={labelClass}>
+                <span aria-hidden="true">{i18n.t("view.time")}</span>
+                <TimeInput bind:value={draftTime} bind:partial={timePartial} label={i18n.t("view.time")} disabled={draftDate === ""} />
+                {#if timeBlocked}
+                  <span class="text-[11.5px] font-bold text-destructive normal-case" role="alert">{i18n.t("schedule.timeIncomplete")}</span>
+                {/if}
+              </div>
             </div>
-            <div class={labelClass}>
-              <span aria-hidden="true">{i18n.t("view.time")}</span>
-              <TimeInput bind:value={draftTime} bind:partial={timePartial} label={i18n.t("view.time")} disabled={draftDate === ""} />
-              {#if timeBlocked}
-                <span class="text-[11.5px] font-bold text-destructive normal-case" role="alert">{i18n.t("schedule.timeIncomplete")}</span>
-              {/if}
-            </div>
-          </div>
 
-          <div class={labelClass}>
-            <span aria-hidden="true">{i18n.t("view.status")}</span>
-            <Select bind:value={draftStatus} options={statusOptions} aria-label={i18n.t("view.status")} />
-          </div>
-
-          <div class="grid grid-cols-2 gap-2">
             <div class={labelClass}>
-              <span aria-hidden="true">{i18n.t("view.repeats")}</span>
-              <Select bind:value={draftRepeat} options={repeatOptions} aria-label={i18n.t("view.repeats")} />
+              <span aria-hidden="true">{i18n.t("view.status")}</span>
+              <Select bind:value={draftStatus} options={statusOptions} aria-label={i18n.t("view.status")} />
             </div>
-            <div class={labelClass}>
-              <span aria-hidden="true">{i18n.t("view.list")}</span>
-              <Select
-                bind:value={draftList}
-                options={[{ value: INBOX, label: i18n.t("lists.inbox") }, ...lists.map(entry => ({ value: entry.id, label: listLabel(entry) }))]}
-                aria-label={i18n.t("view.list")}
+
+            <div class="grid grid-cols-2 gap-2">
+              <div class={labelClass}>
+                <span aria-hidden="true">{i18n.t("view.repeats")}</span>
+                <Select bind:value={draftRepeat} options={repeatOptions} aria-label={i18n.t("view.repeats")} />
+              </div>
+              <div class={labelClass}>
+                <span aria-hidden="true">{i18n.t("view.list")}</span>
+                <Select
+                  bind:value={draftList}
+                  options={[{ value: INBOX, label: i18n.t("lists.inbox") }, ...lists.map(entry => ({ value: entry.id, label: listLabel(entry) }))]}
+                  aria-label={i18n.t("view.list")}
+                />
+              </div>
+            </div>
+
+            <label class={labelClass}>
+              {i18n.t("link.label")}
+              <input
+                class={fieldClass}
+                type="url"
+                inputmode="url"
+                spellcheck="false"
+                placeholder={i18n.t("link.placeholder")}
+                bind:value={draftLink}
+                aria-invalid={tried && linkInvalid}
+                aria-describedby={tried && linkInvalid ? "view-link-error" : undefined}
               />
-            </div>
-          </div>
+            </label>
+            {#if tried && linkInvalid}
+              <p id="view-link-error" class="-mt-2 text-[12.5px] font-bold text-destructive" role="alert">{i18n.t("link.invalid")}</p>
+            {/if}
 
-          <label class={labelClass}>
-            {i18n.t("link.label")}
-            <input
-              class={fieldClass}
-              type="url"
-              inputmode="url"
-              spellcheck="false"
-              placeholder={i18n.t("link.placeholder")}
-              bind:value={draftLink}
-              aria-invalid={tried && linkInvalid}
-              aria-describedby={tried && linkInvalid ? "view-link-error" : undefined}
-            />
-          </label>
-          {#if tried && linkInvalid}
-            <p id="view-link-error" class="-mt-2 text-[12.5px] font-bold text-destructive" role="alert">{i18n.t("link.invalid")}</p>
-          {/if}
+            <label class="flex cursor-pointer items-center gap-2 text-[13px] font-bold">
+              <Checkbox bind:checked={draftPinned} class="size-[18px]" />
+              <PinIcon class="size-4" aria-hidden="true" />
+              {i18n.t("menu.pin")}
+            </label>
 
-          <label class="flex cursor-pointer items-center gap-2 text-[13px] font-bold">
-            <Checkbox bind:checked={draftPinned} class="size-[18px]" />
-            <PinIcon class="size-4" aria-hidden="true" />
-            {i18n.t("menu.pin")}
-          </label>
+            <label class="flex cursor-pointer items-center gap-2 text-[13px] font-bold">
+              <Checkbox bind:checked={draftHidden} class="size-[18px]" />
+              <EyeOffIcon class="size-4" aria-hidden="true" />
+              {i18n.t("menu.hideText")}
+            </label>
 
-          <label class="flex cursor-pointer items-center gap-2 text-[13px] font-bold">
-            <Checkbox bind:checked={draftHidden} class="size-[18px]" />
-            <EyeOffIcon class="size-4" aria-hidden="true" />
-            {i18n.t("menu.hideText")}
-          </label>
+            <label class="flex cursor-pointer items-center gap-2 text-[13px] font-bold">
+              <Checkbox bind:checked={draftToday} class="size-[18px]" />
+              <SunIcon class="size-4" aria-hidden="true" />
+              {i18n.t("menu.addToday")}
+            </label>
 
-          <label class="flex cursor-pointer items-center gap-2 text-[13px] font-bold">
-            <Checkbox bind:checked={draftToday} class="size-[18px]" />
-            <SunIcon class="size-4" aria-hidden="true" />
-            {i18n.t("menu.addToday")}
-          </label>
+            {#if creating}
+              <Attachments bind:files={pending} />
+            {:else}
+              <Attachments todo={todo.id} />
+            {/if}
+          </Dialog.Body>
 
-          {#if creating}
-            <Attachments bind:files={pending} />
-          {:else}
-            <Attachments todo={todo.id} />
-          {/if}
-
-          <div class="flex items-center justify-end gap-2 pt-1">
+          <div class="flex shrink-0 items-center justify-end gap-2 pt-1">
             <Button variant="ghost" size="sm" onclick={() => void leaveEditing()}>{i18n.t("schedule.cancel")}</Button>
             <Button type="submit" size="sm" disabled={textEmpty || timeBlocked}>{creating ? i18n.t("input.add") : i18n.t("schedule.save")}</Button>
           </div>
         </form>
       {:else}
-        {#if todo.hidden && !revealed}
-          <p class="rounded-md bg-(--row-hover) px-3 py-2.5 text-[17px] leading-[25px]" data-view-text>
-            <Scribble /><span class="sr-only">{i18n.t("item.hidden")}</span>
-          </p>
-        {:else}
-          <p
-            class={["max-h-60 min-h-0 overflow-y-auto rounded-md bg-(--row-hover) px-3 py-2.5 text-[17px] leading-[25px] written whitespace-pre-wrap select-text [overflow-wrap:anywhere]", todo.done && "text-muted-foreground line-through"]}
-            data-view-text
-          >{#each segmentText(todo.text) as segment, i (i)}{#if segment.kind === "tag"}<span class="mx-px rounded-full bg-(--tag) px-1.5 font-sans text-[13px] font-extrabold no-underline">{segment.value}</span>{:else}{segment.value}{/if}{/each}</p>
-        {/if}
-        {#if todo.hidden}
-          <Button variant="outline" size="sm" class="-mt-1 self-end" onclick={() => (revealed = !revealed)}>
-            {#if revealed}<EyeOffIcon />{i18n.t("item.hide")}{:else}<EyeIcon />{i18n.t("item.show")}{/if}
-          </Button>
-        {/if}
-      {/if}
+        <!-- The to-do scrolls when the popup is short; Copy, Edit and Close stay in view below it. -->
+        <Dialog.Body class="gap-3">
+          {#if todo.hidden && !revealed}
+            <p class="rounded-md bg-(--row-hover) px-3 py-2.5 text-[17px] leading-[25px]" data-view-text>
+              <Scribble /><span class="sr-only">{i18n.t("item.hidden")}</span>
+            </p>
+          {:else}
+            <p
+              class={["max-h-60 min-h-0 overflow-y-auto rounded-md bg-(--row-hover) px-3 py-2.5 text-[17px] leading-[25px] written whitespace-pre-wrap select-text [overflow-wrap:anywhere]", todo.done && "text-muted-foreground line-through"]}
+              data-view-text
+            >{#each segmentText(todo.text) as segment, i (i)}{#if segment.kind === "tag"}<span class="mx-px rounded-full bg-(--tag) px-1.5 font-sans text-[13px] font-extrabold no-underline">{segment.value}</span>{:else}{segment.value}{/if}{/each}</p>
+          {/if}
+          {#if todo.hidden}
+            <Button variant="outline" size="sm" class="-mt-1 self-end" onclick={() => (revealed = !revealed)}>
+              {#if revealed}<EyeOffIcon />{i18n.t("item.hide")}{:else}<EyeIcon />{i18n.t("item.show")}{/if}
+            </Button>
+          {/if}
 
-      {#if !editing}
-        <dl class="flex shrink-0 flex-col divide-y divide-(--rule) text-[13.5px] font-bold">
-          {#if todo.pinned}
+          <dl class="flex shrink-0 flex-col divide-y divide-(--rule) text-[13.5px] font-bold">
+            {#if todo.pinned}
+              <div class={rowClass}>
+                <PinIcon class="mt-0.5 size-4" aria-hidden="true" />
+                <dt class={termClass}>{i18n.t("view.state")}</dt>
+                <dd>{i18n.t("view.pinnedTop")}</dd>
+              </div>
+            {/if}
+            <div class={rowClass} data-view-status>
+              <StatusIcon class={["mt-0.5 size-4", status === "done" && "text-primary"]} aria-hidden="true" />
+              <dt class={termClass}>{i18n.t("view.status")}</dt>
+              <dd>{statusLabel(status)}{#if stage !== null}<span class="text-muted-foreground">{` · ${stage.name}`}</span>{/if}</dd>
+            </div>
+            {#if due !== null}
+              <div class={rowClass}>
+                <CalendarIcon class="mt-0.5 size-4" aria-hidden="true" />
+                <dt class={termClass}>{i18n.t("view.due")}</dt>
+                <dd class={due.overdue && !todo.done ? "text-destructive" : ""}>{due.label}</dd>
+              </div>
+            {/if}
+            {#if todo.repeat !== null}
+              <div class={rowClass}>
+                <RepeatIcon class="mt-0.5 size-4" aria-hidden="true" />
+                <dt class={termClass}>{i18n.t("view.repeats")}</dt>
+                <dd>{formatRule(todo.repeat)}</dd>
+              </div>
+            {/if}
+            {#if isPinnedToday(todo, now)}
+              <div class={rowClass}>
+                <SunIcon class="mt-0.5 size-4" aria-hidden="true" />
+                <dt class={termClass}>{i18n.t("due.today")}</dt>
+                <dd>{i18n.t("view.pinned")}</dd>
+              </div>
+            {/if}
             <div class={rowClass}>
-              <PinIcon class="mt-0.5 size-4" aria-hidden="true" />
-              <dt class={termClass}>{i18n.t("view.state")}</dt>
-              <dd>{i18n.t("view.pinnedTop")}</dd>
+              <FolderIcon class="mt-0.5 size-4" aria-hidden="true" />
+              <dt class={termClass}>{i18n.t("view.list")}</dt>
+              <dd>{list === null ? i18n.t("lists.inbox") : listLabel(list)}</dd>
             </div>
-          {/if}
-          <div class={rowClass} data-view-status>
-            <StatusIcon class={["mt-0.5 size-4", status === "done" && "text-primary"]} aria-hidden="true" />
-            <dt class={termClass}>{i18n.t("view.status")}</dt>
-            <dd>{statusLabel(status)}{#if stage !== null}<span class="text-muted-foreground">{` · ${stage.name}`}</span>{/if}</dd>
-          </div>
-          {#if due !== null}
+            {#if todo.source !== null}
+              {@const source = todo.source}
+              <div class={rowClass}>
+                <LinkIcon class="mt-0.5 size-4" aria-hidden="true" />
+                <dt class={termClass}>{i18n.t("view.from")}</dt>
+                <dd class="flex min-w-0 items-start gap-1">
+                  <button
+                    type="button"
+                    class="-mx-0.5 min-w-0 truncate rounded-sm px-0.5 text-left underline underline-offset-2 outline-none transition-colors hover:bg-(--tag) hover:no-underline focus-visible:focus-ring"
+                    title={source.url}
+                    onclick={() => void browser.tabs.create({ url: source.url })}
+                  >{source.title ?? new URL(source.url).hostname}<span class="sr-only"> ({i18n.t("link.newTab")})</span></button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    class="-my-1 size-6 shrink-0"
+                    tooltip={copied === "link" ? i18n.t("view.copied") : i18n.t("menu.copyLink")}
+                    aria-label={i18n.t("menu.copyLink")}
+                    onclick={() => void copy("link", source.url)}
+                  >
+                    {#if copied === "link"}<CheckIcon />{:else}<CopyIcon />{/if}
+                  </Button>
+                </dd>
+              </div>
+            {/if}
             <div class={rowClass}>
-              <CalendarIcon class="mt-0.5 size-4" aria-hidden="true" />
-              <dt class={termClass}>{i18n.t("view.due")}</dt>
-              <dd class={due.overdue && !todo.done ? "text-destructive" : ""}>{due.label}</dd>
+              <CloudIcon class="mt-0.5 size-4" aria-hidden="true" />
+              <dt class={termClass}>{i18n.t("view.saved")}</dt>
+              <dd>{i18n.t(`view.sync.${sync}`)}</dd>
             </div>
-          {/if}
-          {#if todo.repeat !== null}
             <div class={rowClass}>
-              <RepeatIcon class="mt-0.5 size-4" aria-hidden="true" />
-              <dt class={termClass}>{i18n.t("view.repeats")}</dt>
-              <dd>{formatRule(todo.repeat)}</dd>
+              <HistoryIcon class="mt-0.5 size-4" aria-hidden="true" />
+              <dt class={termClass}>{i18n.t("view.added")}</dt>
+              <dd>{added}</dd>
             </div>
-          {/if}
-          {#if isPinnedToday(todo, now)}
-            <div class={rowClass}>
-              <SunIcon class="mt-0.5 size-4" aria-hidden="true" />
-              <dt class={termClass}>{i18n.t("due.today")}</dt>
-              <dd>{i18n.t("view.pinned")}</dd>
-            </div>
-          {/if}
-          <div class={rowClass}>
-            <FolderIcon class="mt-0.5 size-4" aria-hidden="true" />
-            <dt class={termClass}>{i18n.t("view.list")}</dt>
-            <dd>{list === null ? i18n.t("lists.inbox") : listLabel(list)}</dd>
-          </div>
-          {#if todo.source !== null}
-            {@const source = todo.source}
-            <div class={rowClass}>
-              <LinkIcon class="mt-0.5 size-4" aria-hidden="true" />
-              <dt class={termClass}>{i18n.t("view.from")}</dt>
-              <dd class="flex min-w-0 items-start gap-1">
-                <button
-                  type="button"
-                  class="-mx-0.5 min-w-0 truncate rounded-sm px-0.5 text-left underline underline-offset-2 outline-none transition-colors hover:bg-(--tag) hover:no-underline focus-visible:focus-ring"
-                  title={source.url}
-                  onclick={() => void browser.tabs.create({ url: source.url })}
-                >{source.title ?? new URL(source.url).hostname}<span class="sr-only"> ({i18n.t("link.newTab")})</span></button>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  class="-my-1 size-6 shrink-0"
-                  tooltip={copied === "link" ? i18n.t("view.copied") : i18n.t("menu.copyLink")}
-                  aria-label={i18n.t("menu.copyLink")}
-                  onclick={() => void copy("link", source.url)}
-                >
-                  {#if copied === "link"}<CheckIcon />{:else}<CopyIcon />{/if}
-                </Button>
-              </dd>
-            </div>
-          {/if}
-          <div class={rowClass}>
-            <CloudIcon class="mt-0.5 size-4" aria-hidden="true" />
-            <dt class={termClass}>{i18n.t("view.saved")}</dt>
-            <dd>{i18n.t(`view.sync.${sync}`)}</dd>
-          </div>
-          <div class={rowClass}>
-            <HistoryIcon class="mt-0.5 size-4" aria-hidden="true" />
-            <dt class={termClass}>{i18n.t("view.added")}</dt>
-            <dd>{added}</dd>
-          </div>
-          {#if checkOffs.length > 0}
-            <div class={rowClass} data-view-history>
-              <ListChecksIcon class="mt-0.5 size-4" aria-hidden="true" />
-              <dt class={termClass}>{i18n.t("view.history")}</dt>
-              <dd class="min-w-0">
-                <p>{i18n.t("view.checkedOff", checkOffs.length)}</p>
-                <ol class="mt-1 max-h-28 overflow-y-auto pr-1 text-[12.5px] font-semibold text-muted-foreground" aria-label={i18n.t("view.history")}>
-                  {#each checkOffs as time, i (i)}
-                    <li class="flex items-center gap-1.5 py-px"><CheckIcon class="size-3 shrink-0 text-primary" aria-hidden="true" /><time datetime={new Date(time).toISOString()}>{checkOffFormat.format(time)}</time></li>
-                  {/each}
-                </ol>
-                {#if checkOffs.length >= HISTORY_LIMIT}
-                  <p class="mt-1 text-[11.5px] font-semibold text-muted-foreground">{i18n.t("view.historyLimit", [String(HISTORY_LIMIT)])}</p>
-                {/if}
-              </dd>
-            </div>
-          {/if}
-        </dl>
+            {#if checkOffs.length > 0}
+              <div class={rowClass} data-view-history>
+                <ListChecksIcon class="mt-0.5 size-4" aria-hidden="true" />
+                <dt class={termClass}>{i18n.t("view.history")}</dt>
+                <dd class="min-w-0">
+                  <p>{i18n.t("view.checkedOff", checkOffs.length)}</p>
+                  <ol class="mt-1 max-h-28 overflow-y-auto pr-1 text-[12.5px] font-semibold text-muted-foreground" aria-label={i18n.t("view.history")}>
+                    {#each checkOffs as time, i (i)}
+                      <li class="flex items-center gap-1.5 py-px"><CheckIcon class="size-3 shrink-0 text-primary" aria-hidden="true" /><time datetime={new Date(time).toISOString()}>{checkOffFormat.format(time)}</time></li>
+                    {/each}
+                  </ol>
+                  {#if checkOffs.length >= HISTORY_LIMIT}
+                    <p class="mt-1 text-[11.5px] font-semibold text-muted-foreground">{i18n.t("view.historyLimit", [String(HISTORY_LIMIT)])}</p>
+                  {/if}
+                </dd>
+              </div>
+            {/if}
+          </dl>
 
-        <Attachments todo={todo.id} concealed={todo.hidden && !revealed} />
+          <Attachments todo={todo.id} concealed={todo.hidden && !revealed} />
+        </Dialog.Body>
 
         <div class="flex shrink-0 flex-wrap items-center gap-2 pt-1">
           <Button bind:ref={copyButton} variant="outline" size="sm" onclick={() => void copy("text", todo.text)}>

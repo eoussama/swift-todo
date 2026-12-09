@@ -153,7 +153,7 @@
       <Dialog.Description class="sr-only">{i18n.t("footer.shortcutsHint")}</Dialog.Description>
     </Dialog.Header>
     <!-- In groups; action on the left, keys (or what to do with the mouse) on the right. -->
-    <div class="-mx-1 min-h-0 overflow-y-auto px-1 text-[12.5px]">
+    <Dialog.Body class="text-[12.5px]">
       {#each sections as section (section.title)}
         <h3 class="mt-2 mb-0.5 text-[10.5px] font-extrabold tracking-wide text-muted-foreground uppercase first:mt-0">{section.title}</h3>
         <dl class="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 leading-[18px] font-semibold">
@@ -167,6 +167,6 @@
           {/each}
         </dl>
       {/each}
-    </div>
+    </Dialog.Body>
   </Dialog.Content>
 </Dialog.Root>

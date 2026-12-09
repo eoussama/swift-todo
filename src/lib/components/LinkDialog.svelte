@@ -4,6 +4,7 @@
   import { i18n } from "#i18n";
 
   import { Button } from "@/lib/components/ui/button";
+  import * as Dialog from "@/lib/components/ui/dialog";
   import { dialogForm, flagOf, keepDialog, textOf } from "@/lib/drafts.svelte";
   import { parseLink } from "@/lib/todos/model";
 
@@ -58,26 +59,29 @@
 </script>
 
 <TodoDialog bind:open {todo} title={i18n.t("link.title")} description={text => i18n.t("link.description", [text])}>
-  <form class="flex flex-col gap-2" onsubmit={save} novalidate>
-    <label class="flex flex-col gap-1 text-[13px] font-bold">
-      {i18n.t("link.label")}
-      <input
-        bind:value
-        type="url"
-        inputmode="url"
-        autocomplete="url"
-        spellcheck="false"
-        placeholder={i18n.t("link.placeholder")}
-        class="h-9 rounded-md border-2 border-border bg-sheet px-2.5 text-sm font-bold outline-none placeholder:font-semibold placeholder:text-muted-foreground focus-visible:focus-ring aria-invalid:border-destructive"
-        aria-invalid={tried && parsed === null}
-        aria-describedby={tried && parsed === null ? "link-error" : undefined}
-      />
-    </label>
-    {#if tried && parsed === null}
-      <p id="link-error" class="text-[12.5px] font-bold text-destructive" role="alert">{i18n.t("link.invalid")}</p>
-    {/if}
+  <!-- The field scrolls when the popup is short; the buttons below stay. -->
+  <form class="flex min-h-0 flex-col gap-2" onsubmit={save} novalidate>
+    <Dialog.Body class="gap-2">
+      <label class="flex flex-col gap-1 text-[13px] font-bold">
+        {i18n.t("link.label")}
+        <input
+          bind:value
+          type="url"
+          inputmode="url"
+          autocomplete="url"
+          spellcheck="false"
+          placeholder={i18n.t("link.placeholder")}
+          class="h-9 rounded-md border-2 border-border bg-sheet px-2.5 text-sm font-bold outline-none placeholder:font-semibold placeholder:text-muted-foreground focus-visible:focus-ring aria-invalid:border-destructive"
+          aria-invalid={tried && parsed === null}
+          aria-describedby={tried && parsed === null ? "link-error" : undefined}
+        />
+      </label>
+      {#if tried && parsed === null}
+        <p id="link-error" class="text-[12.5px] font-bold text-destructive" role="alert">{i18n.t("link.invalid")}</p>
+      {/if}
+    </Dialog.Body>
 
-    <div class="flex flex-wrap items-center gap-2 pt-1">
+    <div class="flex shrink-0 flex-wrap items-center gap-2 pt-1">
       {#if todo?.source != null}
         <Button variant="destructive" size="sm" onclick={remove}>{i18n.t("link.remove")}</Button>
       {/if}
