@@ -557,6 +557,9 @@ shortcuts:
     drag:
       action: Reorder
       how: Drag by the handle
+    sections:
+      action: Reorder To do, In progress and Done
+      how: Drag their titles
     files:
       action: Attach files
       how: Drop them on it

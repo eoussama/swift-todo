@@ -11,6 +11,34 @@ import { isOneOf } from "../values";
 export const STATUSES = ["todo", "doing", "done"] as const;
 export type TStatus = (typeof STATUSES)[number];
 
+/**
+ * Reads the order the list's sections (To do, In progress, Done) are shown in:
+ * the statuses it names, each once, then any it leaves out, in their usual order.
+ *
+ * @param value The stored order.
+ * @returns Every status, once.
+ */
+export function parseSectionOrder(value: unknown): Array<TStatus> {
+  const named = Array.isArray(value) ? value.filter(entry => isOneOf(STATUSES, entry)) : [];
+
+  return [...new Set([...named, ...STATUSES])];
+}
+
+/**
+ * Puts the sections on show in a new order, leaving the others (empty, so
+ * without a title to drag) in their places among them.
+ *
+ * @param order Every section, in order.
+ * @param shown The sections on show, in their new order.
+ * @returns Every section, in the new order.
+ */
+export function reorderSections(order: ReadonlyArray<TStatus>, shown: ReadonlyArray<TStatus>): Array<TStatus> {
+  const showing = new Set(shown);
+  let next = 0;
+
+  return order.map(status => (showing.has(status) ? shown[next++]! : status));
+}
+
 /** A stage of one's own (like "Review" or "Waiting"), under one of the three statuses. */
 export type TStage = {
   id: string;

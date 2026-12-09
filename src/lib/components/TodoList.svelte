@@ -20,8 +20,9 @@
 
   import { readFold, saveFold } from "@/lib/export/device";
   import { toDateString } from "@/lib/time/date";
+  import { moveInOrder } from "@/lib/todos/lists";
   import { sortTodos } from "@/lib/todos/sort";
-  import { statusOf } from "@/lib/todos/status";
+  import { reorderSections, statusOf } from "@/lib/todos/status";
   import { moveAnchor, pinnedFirst } from "@/lib/todos/view";
 
   import SectionHeader from "./SectionHeader.svelte";
@@ -95,13 +96,27 @@
   const done = $derived(arranged("done"));
   // To do has a title of its own once there's another section to tell it from.
   const todoTitled = $derived(zones.todo.length > 0 && (zones.doing.length > 0 || done.length > 0));
+
+  // The sections can be dragged by their titles into another order, kept on every device. While one is dragged,
+  // they all fold to their titles, to see where it goes; dropped, they open again as they were.
+  let draggedSection = $state<TStatus | null>(null);
+  // The titled sections in the order they're dragged into, during a drag.
+  let sectionDrag = $state<Array<TStatus> | null>(null);
+  const folding = $derived(draggedSection !== null);
+  const order = $derived(sectionDrag === null ? store.prefs.sections : reorderSections(store.prefs.sections, sectionDrag));
+
   const shown = $derived({
-    todo: todoTitled && todoFolded ? [] : zones.todo,
-    doing: doingFolded ? [] : zones.doing,
-    done: collapsed ? [] : done,
+    todo: todoTitled && (todoFolded || folding) ? [] : zones.todo,
+    doing: doingFolded || folding ? [] : zones.doing,
+    done: collapsed || folding ? [] : done,
   });
   // Every row on show, in order; the keyboard moves through them all.
-  const visible = $derived([...shown.todo, ...shown.doing, ...shown.done]);
+  const visible = $derived(order.flatMap(section => shown[section]));
+  // Where each section's rows start among them.
+  const offsets = $derived(Object.fromEntries(order.map((section, i) => [section, order.slice(0, i).reduce((sum, before) => sum + shown[before].length, 0)])) as Record<TStatus, number>);
+  // The sections with a title, in order: those that move, once there are two.
+  const titled = $derived(order.filter(section => (section === "todo" ? todoTitled : section === "doing" ? zones.doing.length > 0 : done.length > 0)));
+  const movable = $derived(titled.length > 1);
   const syncAvailable = $derived(store.status.mode === "sync");
 
   $effect.pre(() => {
@@ -360,36 +375,269 @@
 
     if (to !== -1) {
       await store.move(id, to);
-      active = (zone === "doing" ? shown.todo.length : 0) + position;
+      active = offsets[zone] + position;
     }
+  }
+
+  // A section dragged by its title follows the pointer once it has moved a few pixels (so a click still folds
+  // it), the others sliding aside as it passes their middles.
+  const SECTION_DRAG_PX = 6;
+  let sectionOffset = $state(0);
+  let pressedSection: { id: TStatus; pointerId: number; startY: number; grab: number } | null = null;
+  // The click that ends a drag isn't a click on the title.
+  let sectionDropped = false;
+  const still = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const sectionElement = (id: TStatus): HTMLElement | null => container?.querySelector<HTMLElement>(`[data-section="${id}"]`) ?? null;
+
+  // Keeps the dragged section under the pointer, wherever its place is now.
+  function followSection(y: number): void {
+    const element = draggedSection === null ? null : sectionElement(draggedSection);
+
+    if (element !== null && pressedSection !== null) {
+      sectionOffset = y - pressedSection.grab - (element.getBoundingClientRect().top - sectionOffset);
+    }
+  }
+
+  // The sections that moved slide from where they were.
+  function slideSections(before: ReadonlyMap<TStatus, number>): void {
+    for (const [id, top] of before) {
+      const element = sectionElement(id);
+
+      if (id !== draggedSection && element !== null && !still()) {
+        element.animate([{ transform: `translateY(${top - element.getBoundingClientRect().top}px)` }, { transform: "none" }], { duration: 150, easing: "ease-out" });
+      }
+    }
+  }
+
+  function onSectionPointerDown(event: PointerEvent, id: TStatus): void {
+    sectionDropped = false;
+
+    // Not while a row is dragged, nor with nothing to move past.
+    if (!movable || dragging !== null || event.button !== 0 || event.pointerType === "touch") {
+      return;
+    }
+
+    pressedSection = { id, pointerId: event.pointerId, startY: event.clientY, grab: event.clientY - sectionElement(id)!.getBoundingClientRect().top };
+    window.addEventListener("pointermove", onSectionMove);
+    window.addEventListener("pointerup", onSectionUp);
+    window.addEventListener("pointercancel", cancelSectionDrag);
+    window.addEventListener("keydown", onSectionKey, true);
+  }
+
+  function onSectionMove(event: PointerEvent): void {
+    if (pressedSection === null || event.pointerId !== pressedSection.pointerId) {
+      return;
+    }
+
+    // Let go outside the popup, where its release went unseen: it goes back where it was.
+    if (event.buttons === 0) {
+      cancelSectionDrag();
+
+      return;
+    }
+
+    const y = event.clientY;
+
+    if (draggedSection === null) {
+      if (Math.abs(y - pressedSection.startY) < SECTION_DRAG_PX) {
+        return;
+      }
+
+      // They all fold to their titles; this one stays under the pointer as they do.
+      draggedSection = pressedSection.id;
+      sectionDrag = [...titled];
+      void tick().then(() => followSection(y));
+
+      return;
+    }
+
+    event.preventDefault();
+
+    // Its place: after every other section whose middle its own middle has passed.
+    const current = sectionDrag!;
+    const middle = y - pressedSection.grab + sectionElement(draggedSection)!.offsetHeight / 2;
+    const index = current.filter(id => id !== draggedSection).filter((id) => {
+      const rect = sectionElement(id)?.getBoundingClientRect();
+
+      return rect !== undefined && rect.top + rect.height / 2 < middle;
+    }).length;
+    const next = moveInOrder(current, draggedSection, index) as Array<TStatus>;
+
+    if (next.join(" ") === current.join(" ")) {
+      followSection(y);
+
+      return;
+    }
+
+    const before = new Map(current.map(id => [id, sectionElement(id)?.getBoundingClientRect().top ?? 0]));
+
+    sectionDrag = next;
+    void tick().then(() => {
+      slideSections(before);
+      followSection(y);
+    });
+  }
+
+  function stopSectionDrag(): void {
+    window.removeEventListener("pointermove", onSectionMove);
+    window.removeEventListener("pointerup", onSectionUp);
+    window.removeEventListener("pointercancel", cancelSectionDrag);
+    window.removeEventListener("keydown", onSectionKey, true);
+    pressedSection = null;
+    draggedSection = null;
+    sectionDrag = null;
+    sectionOffset = 0;
+  }
+
+  // The click that may follow letting go comes right after; past it, clicks fold again.
+  function swallowClick(): void {
+    sectionDropped = true;
+    setTimeout(() => (sectionDropped = false), 0);
+  }
+
+  function onSectionUp(event: PointerEvent): void {
+    if (pressedSection === null || event.pointerId !== pressedSection.pointerId) {
+      return;
+    }
+
+    const id = draggedSection;
+    const placed = sectionDrag;
+
+    // Saved first, so the sections stay in their new order as the drag's own order goes.
+    if (id !== null && placed !== null) {
+      void store.setSectionOrder(reorderSections(store.prefs.sections, placed));
+    }
+
+    stopSectionDrag();
+
+    if (id !== null && placed !== null) {
+      swallowClick();
+      announce(i18n.t("list.moved", [String(placed.indexOf(id) + 1), String(placed.length)]));
+      // Opened again, the others may push its title away: it's brought back into view.
+      void tick().then(() => sectionElement(id)?.firstElementChild?.scrollIntoView({ block: "nearest", behavior: still() ? "instant" : "smooth" }));
+    }
+  }
+
+  // Canceled, or Escape: it goes back where it was, and letting go of it after isn't a click on it.
+  function cancelSectionDrag(): void {
+    if (draggedSection !== null) {
+      swallowClick();
+    }
+
+    stopSectionDrag();
+  }
+
+  function onSectionKey(event: KeyboardEvent): void {
+    if (event.key === "Escape" && draggedSection !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelSectionDrag();
+    }
+  }
+
+  $effect(() => () => cancelSectionDrag());
+
+  // Alt + arrows on a section's title move it up or down among the others.
+  async function onSectionKeydown(event: KeyboardEvent, id: TStatus): Promise<void> {
+    const delta = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+
+    if (delta === undefined || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !movable) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const next = moveInOrder(titled, id, titled.indexOf(id) + delta) as Array<TStatus>;
+
+    if (next.join(" ") === titled.join(" ")) {
+      return;
+    }
+
+    await store.setSectionOrder(reorderSections(store.prefs.sections, next));
+    await tick();
+    // Moved in the page, it may have lost the focus.
+    sectionElement(id)?.querySelector<HTMLElement>("[aria-expanded]")?.focus();
+    announce(i18n.t("list.moved", [String(next.indexOf(id) + 1), String(next.length)]));
+  }
+
+  // What a section's title needs to fold, and to move.
+  function header(id: TStatus, toggle: () => void): { ontoggle: () => void; onpointerdown: (event: PointerEvent) => void; onkeydown: (event: KeyboardEvent) => void; keyshortcuts: string | undefined; dragging: boolean } {
+    return {
+      ontoggle: () => {
+        if (!sectionDropped) {
+          toggle();
+        }
+      },
+      onpointerdown: event => onSectionPointerDown(event, id),
+      onkeydown: event => void onSectionKeydown(event, id),
+      keyshortcuts: movable ? "Alt+ArrowUp Alt+ArrowDown" : undefined,
+      dragging: draggedSection === id,
+    };
   }
 </script>
 
 <div bind:this={container} class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" {onwheel}>
-  {#if todoTitled}
-    <SectionHeader
-      label={i18n.t("list.todo", [String(zones.todo.length)])}
-      icon={CircleIcon}
-      expanded={!todoFolded}
-      controls="todo-list"
-      ontoggle={toggleTodo}
-    />
-  {/if}
-  {@render zone("todo", "todo-list", i18n.t("list.label"), 0)}
+  <!-- The sections, in the order they were dragged into; the one being dragged rides above the others, under the pointer. -->
+  {#each order as section (section)}
+    <div
+      class={["shrink-0", draggedSection === section && "relative z-20"]}
+      style:transform={draggedSection === section ? `translateY(${sectionOffset}px)` : undefined}
+      data-section={section}
+    >
+      {#if section === "todo"}
+        {#if todoTitled}
+          <SectionHeader
+            label={i18n.t("list.todo", [String(zones.todo.length)])}
+            icon={CircleIcon}
+            expanded={!todoFolded && !folding}
+            controls="todo-list"
+            {...header("todo", toggleTodo)}
+          />
+        {/if}
+        {@render zone("todo", "todo-list", i18n.t("list.label"))}
+      {:else if section === "doing"}
+        {#if zones.doing.length > 0}
+          <SectionHeader
+            label={i18n.t("list.doing", [String(zones.doing.length)])}
+            icon={CircleDashedIcon}
+            expanded={!doingFolded && !folding}
+            controls="doing-list"
+            {...header("doing", toggleDoing)}
+          />
+          {@render zone("doing", "doing-list", i18n.t("list.doingLabel"))}
+        {/if}
+      {:else if done.length > 0}
+        <SectionHeader
+          label={i18n.t("list.done", [String(done.length)])}
+          icon={CircleCheckIcon}
+          expanded={!collapsed && !folding}
+          controls="done-list"
+          {...header("done", toggleCollapsed)}
+        >
+          {#snippet action()}
+            <Button variant="ghost" size="sm" aria-label={i18n.t("list.eraseDoneLabel")} onclick={onclear}>
+              <EraserIcon />
+              {i18n.t("list.eraseDone")}
+            </Button>
+          {/snippet}
+        </SectionHeader>
 
-  {#if zones.doing.length > 0}
-    <SectionHeader
-      label={i18n.t("list.doing", [String(zones.doing.length)])}
-      icon={CircleDashedIcon}
-      expanded={!doingFolded}
-      controls="doing-list"
-      ontoggle={toggleDoing}
-    />
-    {@render zone("doing", "doing-list", i18n.t("list.doingLabel"), shown.todo.length)}
-  {/if}
+        {#if shown.done.length > 0}
+          <ul id="done-list" aria-label={i18n.t("list.doneLabel")}>
+            {#each done as todo, j (todo.id)}
+              <li animate:flip={{ duration: FLIP_MS }}>
+                {@render item(todo, offsets.done + j, false)}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+    </div>
+  {/each}
 
   <!-- To do, or in progress: rows dragged into place within their section (but not from one to another). -->
-  {#snippet zone(name: TZone, id: string, label: string, offset: number)}
+  {#snippet zone(name: TZone, id: string, label: string)}
     {#if shown[name].length > 0 || (name === "todo" && !todoTitled)}
       <ul
         {id}
@@ -409,7 +657,7 @@
       >
         {#each zones[name] as todo, index (todo.id)}
           <li animate:flip={{ duration: FLIP_MS }}>
-            {@render item(todo, offset + index, manual)}
+            {@render item(todo, offsets[name] + index, manual)}
           </li>
         {/each}
       </ul>
@@ -472,33 +720,6 @@
         {i18n.t("search.everywhere")}
       </Button>
     </div>
-  {/if}
-
-  {#if done.length > 0}
-    <SectionHeader
-      label={i18n.t("list.done", [String(done.length)])}
-      icon={CircleCheckIcon}
-      expanded={!collapsed}
-      controls="done-list"
-      ontoggle={toggleCollapsed}
-    >
-      {#snippet action()}
-        <Button variant="ghost" size="sm" aria-label={i18n.t("list.eraseDoneLabel")} onclick={onclear}>
-          <EraserIcon />
-          {i18n.t("list.eraseDone")}
-        </Button>
-      {/snippet}
-    </SectionHeader>
-
-    {#if !collapsed}
-      <ul id="done-list" aria-label={i18n.t("list.doneLabel")}>
-        {#each done as todo, j (todo.id)}
-          <li animate:flip={{ duration: FLIP_MS }}>
-            {@render item(todo, shown.todo.length + shown.doing.length + j, false)}
-          </li>
-        {/each}
-      </ul>
-    {/if}
   {/if}
 
   {#if store.trash.length > 0}

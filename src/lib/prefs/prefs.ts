@@ -1,10 +1,10 @@
 import type { TSort } from "../todos/sort";
-import type { TStage } from "../todos/status";
+import type { TStage, TStatus } from "../todos/status";
 
 import { isObject } from "@eoussama/core";
 
 import { parseSorts } from "../todos/sort";
-import { parseStages } from "../todos/status";
+import { parseSectionOrder, parseStages, STATUSES } from "../todos/status";
 import { isOneOf } from "../values";
 
 
@@ -47,6 +47,8 @@ export type TPrefs = {
   sorts: Readonly<Record<string, TSort>>;
   /** Stages of one's own, under To do, In progress and Done, in order. */
   stages: ReadonlyArray<TStage>;
+  /** The order the list's sections show in: To do, In progress and Done, unless dragged into another. */
+  sections: ReadonlyArray<TStatus>;
 };
 
 export const DEFAULT_PREFS: Readonly<TPrefs> = Object.freeze({
@@ -62,6 +64,7 @@ export const DEFAULT_PREFS: Readonly<TPrefs> = Object.freeze({
   peek: "shift",
   sorts: Object.freeze({}),
   stages: Object.freeze([]),
+  sections: Object.freeze([...STATUSES]),
 });
 
 export const LEAD_OPTIONS = [0, 5, 10, 15, 30, 60] as const;
@@ -121,6 +124,7 @@ export function parsePrefs(value: unknown): TPrefs {
     peek: oneOf(PEEK_KEYS, raw.peek, DEFAULT_PREFS.peek),
     sorts: parseSorts(raw.sorts),
     stages: parseStages(raw.stages),
+    sections: parseSectionOrder(raw.sections),
   };
 }
 

@@ -54,6 +54,7 @@
         mouse("chips"),
         mouse("tabMenu"),
         mouse("drag"),
+        mouse("sections"),
         mouse("files"),
       ],
     },

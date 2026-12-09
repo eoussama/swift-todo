@@ -16,7 +16,7 @@ import { DEFAULT_SYNC_LIMITS } from "./limits";
 import { createListId, MAX_LISTS, normalizeEmoji, normalizeListName, openLists, reorderShown, withListState } from "./lists";
 import { lastPosition } from "./ordering";
 import { DEFAULT_SORT, withSort } from "./sort";
-import { createStageId, MAX_STAGES_PER_STATUS, normalizeStageName, statusFields, statusOf } from "./status";
+import { createStageId, MAX_STAGES_PER_STATUS, normalizeStageName, parseSectionOrder, statusFields, statusOf } from "./status";
 import { activeTodos, BUILT_IN_FILTERS, filterTodos, resolveFilter, searchTodos } from "./view";
 
 
@@ -655,6 +655,20 @@ export class TodoStore {
     const exists = (id: string): boolean => (BUILT_IN_FILTERS as ReadonlyArray<string>).includes(id) || this.lists.some(list => list.id === id);
 
     await this.savePrefs({ sorts: withSort(this.prefs.sorts, filter, sort, exists) });
+  }
+
+  /**
+   * Shows the list's sections (To do, In progress, Done) in another order, on every device.
+   *
+   * @param order Every section, in the new order.
+   * @returns Once saved.
+   */
+  async setSectionOrder(order: ReadonlyArray<TStatus>): Promise<void> {
+    const sections = parseSectionOrder(order);
+
+    if (sections.join(" ") !== this.prefs.sections.join(" ")) {
+      await this.savePrefs({ sections });
+    }
   }
 
   /**

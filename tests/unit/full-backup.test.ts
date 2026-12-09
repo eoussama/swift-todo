@@ -61,7 +61,7 @@ describe("a full backup", () => {
       { id: "home01", name: "Home", emoji: null, state: "hidden" },
       { id: "old001", name: "Old", emoji: null, state: "archived" },
     ]);
-    await repository.savePrefs({ skin: "chalk", accent: "rose", theme: "dark", reminders: true, lead: 15, digest: "08:30", nudges: true, badge: "open", timer: 50, peek: "alt", sorts: { work01: "due", all: "alpha" }, stages: [{ id: "rev001", name: "Review", status: "doing" }] });
+    await repository.savePrefs({ skin: "chalk", accent: "rose", theme: "dark", reminders: true, lead: 15, digest: "08:30", nudges: true, badge: "open", timer: 50, peek: "alt", sorts: { work01: "due", all: "alpha" }, stages: [{ id: "rev001", name: "Review", status: "doing" }], sections: ["doing", "done", "todo"] });
 
     const [plan, secret, kept, gone] = await repository.addMany([
       { text: "Plan the launch #q3", fields: { list: "work01", due: "2026-12-10T09:30", repeat: "1w", source: { url: "https://example.com/doc", title: "Doc" }, today: "2026-12-09", pinned: true } },

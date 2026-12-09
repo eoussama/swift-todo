@@ -92,6 +92,78 @@ test.describe("statuses", () => {
     await expect(row(reopened, "Write notes").locator("[data-chip=status]")).toHaveCount(0);
   });
 
+  test("drags a section by its title into another order, all of them folded meanwhile, or moves it with Alt+arrows, kept", async ({ popup, openPopup }) => {
+    await addTodos(popup, "Write notes", "Fix the bug", "Pay rent");
+    await row(popup, "Fix the bug").focus();
+    await popup.keyboard.press("i");
+    await row(popup, "Pay rent").getByRole("checkbox").click();
+    await expect(header(popup, /^Done · 1$/)).toBeVisible();
+    // Folded before the drag, folded after it.
+    await header(popup, /^Done/).click();
+    await expect(header(popup, /^Done/)).toHaveAttribute("aria-expanded", "false");
+
+    const titles = async (page = popup): Promise<Array<string>> => (await page.locator("[data-section] > div > button[aria-expanded]").allTextContents()).map(text => text.replace(/ · \d+$/, "").trim());
+
+    await expect.poll(titles).toEqual(["To do", "In progress", "Done"]);
+
+    // Past the middle of To do's title, In progress goes first. Meanwhile, every section is folded to its title.
+    const doing = (await header(popup, /^In progress/).boundingBox())!;
+    const x = doing.x + 80;
+
+    await popup.mouse.move(x, doing.y + doing.height / 2);
+    await popup.mouse.down();
+    await popup.mouse.move(x, doing.y + doing.height / 2 - 12, { steps: 4 });
+    await expect(popup.locator("[data-section=doing]")).toHaveCSS("transform", /matrix/);
+    await expect(header(popup, /^To do/)).toHaveAttribute("aria-expanded", "false");
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(0);
+
+    const todo = (await header(popup, /^To do/).boundingBox())!;
+
+    await popup.mouse.move(x, todo.y + 4, { steps: 8 });
+    await popup.mouse.up();
+    await expect.poll(titles).toEqual(["In progress", "To do", "Done"]);
+    await expect(popup.locator("[aria-live]").filter({ hasText: "Moved to position 1 of 3." })).toBeAttached();
+    // Open again as they were, and the drag wasn't a click that folded it.
+    await expect(header(popup, /^In progress/)).toHaveAttribute("aria-expanded", "true");
+    await expect(header(popup, /^To do/)).toHaveAttribute("aria-expanded", "true");
+    await expect(header(popup, /^Done/)).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(async () => listedTexts(popup)).toEqual(["Fix the bug", "Write notes"]);
+
+    // Escape puts it back.
+    const done = (await header(popup, /^Done/).boundingBox())!;
+
+    await popup.mouse.move(done.x + 80, done.y + done.height / 2);
+    await popup.mouse.down();
+    await popup.mouse.move(done.x + 80, done.y - 120, { steps: 8 });
+    await popup.keyboard.press("Escape");
+    await popup.mouse.up();
+    await expect.poll(titles).toEqual(["In progress", "To do", "Done"]);
+    await expect(header(popup, /^To do/)).toHaveAttribute("aria-expanded", "true");
+    await expect(header(popup, /^Done/)).toHaveAttribute("aria-expanded", "false");
+
+    // With the keyboard, and said.
+    await header(popup, /^Done/).focus();
+    await popup.keyboard.press("Alt+ArrowUp");
+    await expect.poll(titles).toEqual(["In progress", "Done", "To do"]);
+    await expect(header(popup, /^Done/)).toBeFocused();
+    await expect(popup.locator("[aria-live]").filter({ hasText: "Moved to position 2 of 3." })).toBeAttached();
+    await popup.keyboard.press("Alt+ArrowDown");
+    await popup.keyboard.press("Alt+ArrowDown");
+    await expect.poll(titles).toEqual(["In progress", "To do", "Done"]);
+
+    // The rows follow the sections, for the keyboard too.
+    await header(popup, /^Done/).click();
+    await expect.poll(async () => listedTexts(popup)).toEqual(["Fix the bug", "Write notes", "Pay rent"]);
+    await row(popup, "Fix the bug").focus();
+    await popup.keyboard.press("ArrowDown");
+    await expect(row(popup, "Write notes")).toBeFocused();
+    await popup.keyboard.press("ArrowDown");
+    await expect(row(popup, "Pay rent")).toBeFocused();
+
+    // Kept, for every device.
+    await expect.poll(async () => titles(await openPopup())).toEqual(["In progress", "To do", "Done"]);
+  });
+
   test("sets stages of one's own from the menu or the chip, and keeps a to-do's status when its stage goes", async ({ popup }) => {
     await addTodos(popup, "Ship the release");
     await addStage(popup, "doing", "Review");
