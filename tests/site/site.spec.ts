@@ -255,7 +255,7 @@ test("links to the privacy policy, a page made from PRIVACY.md", async ({ page }
   await expect(page.getByRole("heading")).toHaveText(headings);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy Policy");
   await expect(page.locator("code", { hasText: "storage.sync" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "hi@ouss.es" })).toHaveAttribute("href", "http://to.ouss.es/mail");
+  await expect(page.getByRole("link", { name: "hi@ouss.es" })).toHaveAttribute("href", "https://to.ouss.es/mail");
 
   // The sections link back to the home page.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "FAQ" }).click();

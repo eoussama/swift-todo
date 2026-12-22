@@ -31,4 +31,4 @@ The website, [swift-todo.ouss.es](https://swift-todo.ouss.es), is hosted on GitH
 
 ## Contact
 
-Questions about this policy: [hi@ouss.es](http://to.ouss.es/mail) or [open an issue](https://github.com/eoussama/swift-todo/issues).
+Questions about this policy: [hi@ouss.es](https://to.ouss.es/mail) or [open an issue](https://github.com/eoussama/swift-todo/issues).
