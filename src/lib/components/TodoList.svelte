@@ -210,16 +210,20 @@
     container?.scrollBy({ top: handle.getBoundingClientRect().top - top, behavior: "instant" });
   }
 
-  // Another list (or tag) opens at its top, unless a to-do in use is further down.
+  // Another list (or tag) opens at its top, unless a to-do in use is further down, as does the first one once loaded. Not
+  // while a row is dragged: it would go into another place.
   $effect(() => {
-    void store.scope;
+    void [store.scope, store.loaded];
 
     untrack(() => {
       const id = inUse();
 
       active = Math.max(0, placeOf(id));
-      container?.scrollTo({ top: 0, behavior: "instant" });
-      rowOf(id)?.scrollIntoView({ block: "nearest", behavior: "instant" });
+
+      if (!grabbed && dragging === null) {
+        container?.scrollTo({ top: 0, behavior: "instant" });
+        rowOf(id)?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }
     });
   });
 

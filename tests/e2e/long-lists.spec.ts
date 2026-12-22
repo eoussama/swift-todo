@@ -208,6 +208,23 @@ test.describe("a long list", () => {
     expect(await next.locator("[data-todo-row]").count()).toBe(50);
   });
 
+  test("opens at the to-do whose dialog was left open with the popup, in All too", async ({ popup, openPopup }) => {
+    await popup.getByRole("tab", { name: "All" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT * 2);
+    await row(popup, "Home 20").focus();
+    await popup.keyboard.press("v");
+    await expect(popup.getByRole("dialog")).toBeVisible();
+    await popup.close();
+
+    const next = await openPopup({ restored: true });
+
+    await expect(next.getByRole("dialog")).toBeVisible();
+    await next.keyboard.press("Escape");
+    await expect(next.getByRole("dialog")).toHaveCount(0);
+    await expect(row(next, "Home 20")).toBeInViewport();
+    await expect(row(next, "Home 20")).toHaveAttribute("tabindex", "0");
+  });
+
   test("keeps an edit going when its list goes away elsewhere, and All opens instead", async ({ popup, seed }) => {
     await popup.getByRole("tab", { name: "Home" }).click();
     await row(popup, "Home 50").getByText("Home 50").click();
@@ -323,6 +340,41 @@ test.describe("a long list", () => {
       await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT + 20);
     });
   }
+
+  test("keeps a row dragged where it is when its list goes away elsewhere, and All opens instead", async ({ popup, seed }) => {
+    await popup.getByRole("tab", { name: "Home" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    // Clear of the edges, where the drag library scrolls the list by itself.
+    await row(popup, "Home 41").evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    await settled(popup);
+
+    const home = popup.getByRole("tab", { name: "Home" });
+
+    await dragRow(row(popup, "Home 40"), row(popup, "Home 42"), {
+      moved: async () => {
+        await seed({ sync: { lists: [{ i: "work", n: "Work" }] } });
+        await expect(home).toHaveCount(0);
+      },
+    });
+    await expect.poll(async () => (await listedTexts(popup)).filter(text => /^Home (?:39|4[0-4])$/.test(text))).toEqual(["Home 39", "Home 41", "Home 42", "Home 40", "Home 43", "Home 44"]);
+  });
+
+  test("builds nothing more for a press on a handle that isn't for a drag", async ({ popup }) => {
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    await hold(popup);
+    await popup.getByRole("tab", { name: "Home" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
+
+    const handle = row(popup, "Home 2").getByLabel("Drag to reorder");
+
+    // On a Mac, that's a right click too.
+    await handle.click({ modifiers: ["Control"] });
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
+    await handle.click({ button: "right" });
+    await expect(popup.getByRole("menu")).toBeVisible();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
+  });
 
   test("drags a row while the rest still fills in", async ({ popup }) => {
     await popup.getByRole("tab", { name: "Work" }).click();
