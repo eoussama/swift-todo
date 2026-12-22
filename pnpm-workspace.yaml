@@ -18,6 +18,10 @@ overrides:
   # Dev-only, through web-ext (pnpm lint:firefox): patched css-what (GHSA-4x64-245j-54h4,
   # GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). cheerio 1.2.0 still asks for ^6.
   css-what: ^8.1.0
+  # Dev-only, through WXT and web-ext: patched domutils (GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w,
+  # GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj, GHSA-pvqx-4ghw-x6gp). cheerio 1.2.0 and
+  # htmlparser2 10.1.0 still ask for ^3, so it's patched below to work with them.
+  domutils: 4.1.2
   # GHSA-238p-pmpm-9mq7: katex <0.18.2, pulled in by @eoussama/dx (markdown linting).
   # micromark-extension-math still asks for ^0.16, so pin it to the patched line.
   micromark-extension-math>katex: ^0.19.1
@@ -27,3 +31,8 @@ overrides:
   # Dev-only, through Stryker: patched qs (GHSA-q8mj-m7cp-5q26, GHSA-x5fp-wj9c-mxmx,
   # GHSA-4mjr-xmp4-gh2g, GHSA-6pq8-jhm2-2vcw).
   typed-rest-client>qs: ^6.16.1
+
+patchedDependencies:
+  # Puts back what domutils 4 no longer passes on from domhandler, which cheerio 1.2.0's
+  # own dependencies still take from it. Goes with the override above, once cheerio asks for ^4.
+  domutils@4.1.2: patches/domutils@4.1.2.patch
