@@ -155,6 +155,7 @@ test.describe("view in full", () => {
     // Cut short, it fades out at the edge it goes on past.
     await expect(body).toHaveAttribute("data-fade-bottom", "");
     await expect(body).not.toHaveAttribute("data-fade-top");
+    await settled(popup);
 
     const before = (await save.boundingBox())!.y;
 

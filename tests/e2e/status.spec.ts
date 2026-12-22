@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { addTodos, choose, expect, holdSaves, listedTexts, row, test } from "./fixtures";
+import { addTodos, choose, expect, holdSaves, listedTexts, row, settled, test } from "./fixtures";
 
 
 
@@ -102,6 +102,7 @@ test.describe("statuses", () => {
 
     await row(popup, "Write notes").focus();
     await popup.keyboard.press("i");
+    await settled(popup);
 
     const doing = (await header(popup, /^In progress/).boundingBox())!;
 
