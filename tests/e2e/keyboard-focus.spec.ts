@@ -1,4 +1,4 @@
-import { addLists, addTodos, expect, row, rowAction, test } from "./fixtures";
+import { addLists, addTodos, dragRow, expect, listedTexts, row, rowAction, test } from "./fixtures";
 
 
 
@@ -74,6 +74,23 @@ test.describe("focus after an action", () => {
     await expect(settings.getByRole("button", { name: "Click again to delete Two" })).toBeFocused();
     await popup.keyboard.press("Enter");
     await expect(settings.getByLabel("Name of list Three")).toBeFocused();
+  });
+
+  test("Tab goes past the to-dos from the one with the focus, none of their buttons a stop on the way", async ({ popup }) => {
+    await addTodos(popup, "Mow the lawn", "Water the plants", "Call the plumber");
+
+    await row(popup, "Mow the lawn").focus();
+    await popup.keyboard.press("Tab");
+    await expect(popup.getByRole("link", { name: /release notes/ })).toBeFocused();
+    await popup.keyboard.press("Shift+Tab");
+    await expect(row(popup, "Mow the lawn")).toBeFocused();
+
+    // Nor once one was dragged.
+    await dragRow(row(popup, "Mow the lawn"), row(popup, "Water the plants"));
+    await expect.poll(async () => listedTexts(popup)).toEqual(["Water the plants", "Mow the lawn", "Call the plumber"]);
+    await row(popup, "Water the plants").focus();
+    await popup.keyboard.press("Tab");
+    await expect(popup.getByRole("link", { name: /release notes/ })).toBeFocused();
   });
 
   test("leaving the edit form in the full view gives the focus back to Edit", async ({ popup }) => {

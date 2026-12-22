@@ -260,6 +260,13 @@
     statusMenuOpen = true;
   }
 
+  // The drag library makes a tab stop of each handle, again whenever dragging goes on or off: this keeps it from that.
+  function handle(element: HTMLElement): ReturnType<typeof dragHandle> {
+    Object.defineProperty(element, "tabIndex", { get: () => -1, set: () => undefined });
+
+    return dragHandle(element);
+  }
+
   function oncontextmenu(event: MouseEvent): void {
     // The browser's own menu stays for the editor and for selected text (to copy it).
     if (editing || !(window.getSelection()?.isCollapsed ?? true)) {
@@ -941,8 +948,8 @@
         {#snippet children(tip)}
           <!-- Not a tab stop: the keyboard reorders with Alt+arrows. -->
           <span
-            {...mergeProps(tip, { tabindex: undefined, onpointerdown: ongrab })}
-            use:dragHandle
+            {...mergeProps(tip, { tabindex: -1, onpointerdown: ongrab })}
+            use:handle
             aria-label={i18n.t("item.drag")}
             class="flex h-7 w-6 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing"
           >

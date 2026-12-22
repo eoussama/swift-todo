@@ -300,26 +300,26 @@ export async function choose(scope: Locator, label: string, option: string): Pro
 }
 
 /**
- * Drags a row by its handle, over another one, and lets go there.
+ * Drags a row by its handle, over another one or by some way, and lets go there.
  *
  * @param from The row.
- * @param to The row it's dragged over.
+ * @param to The row it's dragged over, or how many pixels down it goes.
  * @param options What else happens.
  * @param options.pressed Run once its handle is pressed, before it moves.
  * @param options.moved Run once it has moved off its place, before it goes on.
  * @returns Once let go.
  */
-export async function dragRow(from: ReturnType<typeof row>, to: ReturnType<typeof row>, { pressed, moved }: { pressed?: () => Promise<void>; moved?: () => Promise<void> } = {}): Promise<void> {
+export async function dragRow(from: ReturnType<typeof row>, to: ReturnType<typeof row> | number, { pressed, moved }: { pressed?: () => Promise<void>; moved?: () => Promise<void> } = {}): Promise<void> {
   const page = from.page();
   const { mouse } = page;
 
   await from.hover();
 
   const handle = (await from.getByLabel("Drag to reorder").boundingBox())!;
-  const target = (await to.boundingBox())!;
+  const target = typeof to === "number" ? null : (await to.boundingBox())!;
   const x = handle.x + handle.width / 2;
   const startY = handle.y + handle.height / 2;
-  const endY = target.y + target.height * 0.8;
+  const endY = target === null ? startY + Number(to) : target.y + target.height * 0.8;
 
   await mouse.move(x, startY);
   await mouse.down();
@@ -336,6 +336,12 @@ export async function dragRow(from: ReturnType<typeof row>, to: ReturnType<typeo
     }
   }
 
-  await page.waitForTimeout(150);
+  // Every 200 ms, that is, and only if the row moved by 10 pixels: once the others have slid aside, it looks again.
+  for (const y of [endY + 12, endY]) {
+    await page.waitForTimeout(250);
+    await mouse.move(x, y);
+  }
+
+  await page.waitForTimeout(250);
   await mouse.up();
 }

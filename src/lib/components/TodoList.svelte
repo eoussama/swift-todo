@@ -68,6 +68,10 @@
   // To do and in progress follow the store, except during a drag: the drag library owns
   // its section then, and swapping it out underneath (say, when a sync write lands) breaks it.
   let dragging = $state<TZone | null>(null);
+  // Whether a row's handle is pressed, moved yet or not.
+  let grabbed = $state(false);
+  // Rows go to their new places without sliding.
+  let still = $state(false);
   const zones = $state<Record<TZone, Array<TItem>>>({ todo: [], doing: [] });
   let active = $state(0);
   let announcement = $state("");
@@ -137,8 +141,8 @@
   // The row with the focus, or its menu open, or being edited.
   const rowInUse = (): HTMLElement | null => container?.querySelector<HTMLElement>("[data-todo-id]:is(:focus-within, [data-menu-target])") ?? null;
   const open = $derived.by(() => {
-    // The drag library has its section's rows for now, all of them.
-    if (dragging !== null) {
+    // The drag library needs all of its section's rows, from the press on a handle on.
+    if (grabbed || dragging !== null) {
       return unfolded;
     }
 
@@ -146,10 +150,11 @@
     const part: Record<TStatus, Array<TItem>> = { todo: [], doing: [], done: [] };
     let left = STEP_ROWS;
 
-    // A row in use that another list has too stays, and an edit left open when the popup closed opens again with
-    // its row: they come with all those above them, which would push them out of view later.
+    // A row in use that another list has too stays, as does the one a dialog gives the focus back to, and an edit left
+    // open when the popup closed opens again with its row: they come with all those above them, which would push them
+    // out of view later.
     if (!same) {
-      left = Math.max(left, 1 + placeOf(rowInUse()?.dataset.todoId), 1 + placeOf(readTodoDraft("row")?.id));
+      left = Math.max(left, ...[rowInUse()?.dataset.todoId, readTodoDraft("dialog")?.id, readTodoDraft("row")?.id].map(id => 1 + placeOf(id)));
     }
 
     for (const section of order) {
@@ -159,15 +164,13 @@
     return left < 0 ? part : unfolded;
   });
   const whole = $derived(open === unfolded);
-  // The rows there are, in order.
-  const there = $derived(order.flatMap(section => open[section]));
 
   $effect(() => {
     if (!store.loaded) {
       return;
     }
 
-    const next = { list: store.activeFilter, ids: new Set(there.map(todo => todo.id)) };
+    const next = { list: store.activeFilter, ids: new Set(order.flatMap(section => open[section].map(todo => todo.id))) };
 
     if (whole) {
       built = next;
@@ -188,11 +191,20 @@
     }
   }
 
-  // Rows only drag once they're all there: pressing one's handle doesn't wait for that. (Unless some are still to
-  // come above it: they would push it away from the pointer.)
+  // Rows only drag once they're all there: pressing one's handle doesn't wait for that. The ones that come above it
+  // push it down, so the list scrolls along, without sliding, to keep it under the pointer.
   function grab(id: string): void {
-    if (there[placeOf(id)]?.id === id) {
-      finish();
+    const top = (): number => rowAt(placeOf(id))?.getBoundingClientRect().top ?? 0;
+    const before = top();
+    const filling = !whole;
+
+    grabbed = true;
+
+    if (filling) {
+      still = true;
+      flushSync();
+      still = false;
+      container?.scrollBy({ top: top() - before, behavior: "instant" });
     }
   }
 
@@ -683,6 +695,8 @@
   }
 </script>
 
+<svelte:window onpointerup={() => (grabbed = false)} onpointercancel={() => (grabbed = false)} />
+
 <div bind:this={container} class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" {onwheel}>
   <!-- The sections, in the order they were dragged into; the one being dragged rides above the others, under the pointer. -->
   {#each order as section (section)}
@@ -732,7 +746,7 @@
         {#if open.done.length > 0}
           <ul id="done-list" aria-label={i18n.t("list.doneLabel")} hidden={folding}>
             {#each open.done as todo (todo.id)}
-              <li animate:flip={{ duration: FLIP_MS }}>
+              <li animate:flip={{ duration: still ? 0 : FLIP_MS }}>
                 {@render item(todo, false)}
               </li>
             {/each}
@@ -763,7 +777,7 @@
         onfinalize={event => void finalize(name, event)}
       >
         {#each open[name] as todo (todo.id)}
-          <li animate:flip={{ duration: FLIP_MS }}>
+          <li animate:flip={{ duration: still ? 0 : FLIP_MS }}>
             {@render item(todo, manual)}
           </li>
         {/each}

@@ -252,7 +252,22 @@ test.describe("a long list", () => {
     await expect(row(popup, "Home 41")).toBeFocused();
   });
 
-  test("leaves a row where it is when its handle is pressed with others still to come above it", async ({ popup }) => {
+  test("gives the focus back from a to-do's dialog when another list with it opened meanwhile", async ({ popup, worker }) => {
+    await popup.getByRole("tab", { name: "Home" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    await row(popup, "Home 40").focus();
+    await popup.keyboard.press("v");
+    await expect(popup.getByRole("dialog")).toBeVisible();
+    await hold(popup);
+
+    await worker.evaluate(async () => (globalThis as unknown as TChrome).chrome.storage.sync.set({ lists: [{ i: "work", n: "Work" }] }));
+    await expect(row(popup, "Work 0")).toBeAttached();
+    await popup.keyboard.press("Escape");
+    await expect(popup.getByRole("dialog")).toHaveCount(0);
+    await expect(row(popup, "Home 40")).toBeFocused();
+  });
+
+  test("drags a row with others still to come above it, from where it is", async ({ popup }) => {
     await popup.getByRole("tab", { name: "Work" }).click();
     await popup.getByRole("button", { name: "Search to-dos" }).click();
 
@@ -260,41 +275,43 @@ test.describe("a long list", () => {
 
     await search.fill("Work 50");
     await expect(popup.locator("[data-todo-row]")).toHaveCount(1);
-
-    const letGo = await hold(popup);
-
+    await hold(popup);
     await search.fill("");
     await expect(popup.locator("[data-todo-row]")).toHaveCount(13);
 
     const line = row(popup, "Work 50");
 
-    await line.hover();
+    // Slid down to its place first: only then does hovering scroll to it.
     await settled(popup);
+    await line.hover();
 
     const top = (await line.boundingBox())!.y;
 
-    await line.getByLabel("Drag to reorder").hover();
-    await popup.mouse.down();
-    expect((await line.boundingBox())!.y).toBe(top);
-    await expect(popup.locator("[data-todo-row]")).toHaveCount(13);
-    await popup.mouse.up();
-    await letGo();
-    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    // Up, past the two above it.
+    await dragRow(line, -100, {
+      pressed: async () => {
+        await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+        expect(Math.abs((await line.boundingBox())!.y - top)).toBeLessThan(1);
+      },
+    });
+    await expect.poll(async () => (await listedTexts(popup)).slice(45, 50)).toEqual(["Work 46", "Work 47", "Work 50", "Work 48", "Work 49"]);
   });
 
-  for (const moment of ["pressed", "moved"] as const) {
-    test(`keeps a drag going as many to-dos come in from elsewhere, its row ${moment}`, async ({ popup, worker }) => {
+  // In the section it's dragged in, before it moves, or in the one under it.
+  for (const [moment, stage, title, count] of [["pressed", {}, /^To do/, "79"], ["pressed", { g: "doing" }, /^In progress/, "21"], ["moved", { g: "doing" }, /^In progress/, "21"]] as const) {
+    test(`keeps a drag going as many to-dos come in from elsewhere, its row ${moment}: ${count}`, async ({ popup, worker }) => {
       await popup.getByRole("tab", { name: "Work" }).click();
       await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
       await hold(popup);
 
-      // Twenty more in progress, in the section under the one dragged in.
-      const more = Object.fromEntries(generateNKeysBetween("b20", null, 20).map((position, i) => [`t:more${String(i).padStart(6, "0")}`, record(`More ${i}`, position, { l: "work", g: "doing" })]));
+      const more = Object.fromEntries(generateNKeysBetween("b20", null, 20).map((position, i) => [`t:more${String(i).padStart(6, "0")}`, record(`More ${i}`, position, { l: "work", ...stage })]));
 
       await dragRow(row(popup, "Work 0"), row(popup, "Work 3"), {
+        // Still all there once it moves.
+        moved: async () => expect(popup.getByRole("button", { name: title })).toContainText(count),
         [moment]: async () => {
           await worker.evaluate(async items => (globalThis as unknown as TChrome).chrome.storage.sync.set(items), more);
-          await expect(popup.getByRole("button", { name: /^In progress/ })).toContainText("21");
+          await expect(popup.getByRole("button", { name: title })).toContainText(count);
         },
       });
       await expect.poll(async () => (await listedTexts(popup)).slice(0, 4)).toEqual(["Work 2", "Work 3", "Work 0", "Work 4"]);
