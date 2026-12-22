@@ -282,13 +282,6 @@
     return dragHandle(element);
   }
 
-  // A press that opens the menu instead (Ctrl+click does, on a Mac) isn't one for a drag.
-  function press(event: PointerEvent): void {
-    if (event.button === 0 && !event.ctrlKey) {
-      ongrab(event.currentTarget as HTMLElement);
-    }
-  }
-
   function oncontextmenu(event: MouseEvent): void {
     // The browser's own menu stays for the editor and for selected text (to copy it).
     if (editing || !(window.getSelection()?.isCollapsed ?? true)) {
@@ -970,7 +963,7 @@
         {#snippet children(tip)}
           <!-- Not a tab stop: the keyboard reorders with Alt+arrows. -->
           <span
-            {...mergeProps(tip, { tabindex: -1, onpointerdown: press })}
+            {...mergeProps(tip, { tabindex: -1, onpointerdown: (event: PointerEvent) => event.button === 0 && ongrab(event.currentTarget as HTMLElement) })}
             use:handle
             aria-label={i18n.t("item.drag")}
             class="flex h-7 w-6 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing"

@@ -126,22 +126,20 @@
   });
 
   // Every row, in order, built yet or not, and each one's place among them.
-  const all = $derived(order.flatMap(section => unfolded[section]));
-  const places = $derived(new Map(all.map((todo, index) => [todo.id, index])));
+  const visible = $derived(order.flatMap(section => unfolded[section]));
+  const places = $derived(new Map(visible.map((todo, index) => [todo.id, index])));
   const placeOf = (id: string | undefined): number => places.get(id ?? "") ?? -1;
-  // The rows on show, which the keyboard moves through: none while a section is dragged.
-  const visible = $derived(folding ? [] : all);
 
   // At most this many rows are built at once, enough to fill the popup, and the rest in steps with a breath between
   // them to draw and to take a click: built in one go, a long list held everything up for a second. The ones already
   // there stay, but for another list's (or tag's).
   const STEP_ROWS = 12;
   const BREATH_MS = 16;
-  let built = $state.raw<{ scope: string; ids: ReadonlySet<string> }>({ scope: "", ids: new Set() });
-  // The row with the focus, or its menu open, or being edited.
-  const rowInUse = (): HTMLElement | null => container?.querySelector<HTMLElement>("[data-todo-id]:is(:focus-within, [data-menu-target])") ?? null;
-  // The to-do in use, or the one a dialog gives the focus back to.
-  const inUse = (): string | undefined => rowInUse()?.dataset.todoId ?? readTodoDraft("dialog")?.id;
+  // The step under way, and the rows built so far, noted right away, with the step they came in if there are more to come.
+  let step = $state(0);
+  let built: { scope: string; ids: ReadonlySet<string>; step: number | null } = { scope: "", ids: new Set(), step: null };
+  // The to-do with the focus, or its menu open, or being edited, or else the one a dialog gives the focus back to.
+  const inUse = (): string | undefined => container?.querySelector<HTMLElement>("[data-todo-id]:is(:focus-within, [data-menu-target])")?.dataset.todoId ?? readTodoDraft("dialog")?.id;
   const open = $derived.by(() => {
     // The drag library needs all of its section's rows, from the press on a handle on.
     if (grabbed || dragging !== null) {
@@ -150,12 +148,13 @@
 
     const there = built.scope === store.scope ? built.ids : null;
     const part: Record<TStatus, Array<TItem>> = { todo: [], doing: [], done: [] };
-    let left = STEP_ROWS;
+    // To-dos that come in between two steps wait for the next one too.
+    let left = built.step === step ? 0 : STEP_ROWS;
 
     // A to-do in use that this one has too stays, and an edit left open when the popup closed opens again with its row:
     // they come with all those above them, which would push them out of view later.
     if (there === null) {
-      left = Math.max(left, ...[inUse(), readTodoDraft("row")?.id].map(id => 1 + placeOf(id)));
+      left = Math.max(STEP_ROWS, ...[inUse(), readTodoDraft("row")?.id].map(id => 1 + placeOf(id)));
     }
 
     for (const section of order) {
@@ -165,21 +164,26 @@
     return left < 0 ? part : unfolded;
   });
   const whole = $derived(open === unfolded);
+  const openIds = $derived(new Set(order.flatMap(section => open[section].map(todo => todo.id))));
+  // The row Tab goes to: the active one, or the first one until that's there.
+  const tabStop = $derived.by(() => {
+    const index = Math.min(active, visible.length - 1);
+
+    return openIds.has(visible[index]?.id ?? "") ? index : visible.findIndex(todo => openIds.has(todo.id));
+  });
 
   $effect(() => {
     if (!store.loaded) {
       return;
     }
 
-    const next = { scope: store.scope, ids: new Set(order.flatMap(section => open[section].map(todo => todo.id))) };
+    built = { scope: store.scope, ids: openIds, step: whole ? null : step };
 
     if (whole) {
-      built = next;
-
       return;
     }
 
-    const timer = setTimeout(() => (built = next), BREATH_MS);
+    const timer = setTimeout(() => (step += 1), BREATH_MS);
 
     return () => clearTimeout(timer);
   });
@@ -187,7 +191,8 @@
   // Builds what's left at once, for what can't wait for it.
   function finish(): void {
     if (!whole) {
-      built = { scope: store.scope, ids: new Set(places.keys()) };
+      built = { scope: store.scope, ids: new Set(places.keys()), step: null };
+      step += 1;
       flushSync();
     }
   }
@@ -429,7 +434,7 @@
     await tick();
 
     if (hadFocus) {
-      focusRow(Math.min(index, visible.length - 1));
+      focusRow(index);
     }
   }
 
@@ -438,7 +443,7 @@
   function refocus(id: string, index: number, after: string | undefined): void {
     const following = visible[index]?.id === id ? -1 : placeOf(after);
 
-    focusRow(following === -1 ? Math.min(index, visible.length - 1) : following);
+    focusRow(following === -1 ? index : following);
   }
 
   async function toggle(todo: TTodo, index: number): Promise<void> {
@@ -700,7 +705,16 @@
   }
 </script>
 
-<svelte:window onpointerup={() => (grabbed = false)} onpointercancel={() => (grabbed = false)} />
+<!-- Let go of outside the popup, a handle may only tell by the next move. -->
+<svelte:window
+  onpointerup={() => (grabbed = false)}
+  onpointercancel={() => (grabbed = false)}
+  onpointermove={(event) => {
+    if (event.buttons === 0) {
+      grabbed = false;
+    }
+  }}
+/>
 
 <div bind:this={container} class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" {onwheel}>
   <!-- The sections, in the order they were dragged into; the one being dragged rides above the others, under the pointer. -->
@@ -797,7 +811,7 @@
       {todo}
       {syncAvailable}
       {draggable}
-      tabindex={index === Math.min(active, visible.length - 1) ? 0 : -1}
+      tabindex={index === tabStop ? 0 : -1}
       onfocus={() => (active = index)}
       ontoggle={() => void toggle(todo, index)}
       onsave={text => void store.update(todo.id, { text })}

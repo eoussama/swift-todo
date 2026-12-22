@@ -21,7 +21,7 @@
   import { hints } from "@/lib/hints.svelte";
   import { OPEN_MENU } from "@/lib/menus";
   import { listLabel, MAX_LIST_NAME_LENGTH, MAX_LISTS, moveInOrder, shownLists } from "@/lib/todos/lists";
-  import { mergeProps } from "@/lib/utils";
+  import { mergeProps, prefersReducedMotion } from "@/lib/utils";
 
   import SortMenu, { SORT_ICONS, sortLabel } from "./SortMenu.svelte";
   import Tip from "./Tip.svelte";
@@ -169,7 +169,6 @@
   // The click that ends a drag isn't a click on the tab.
   let dropped = false;
   let announcement = $state("");
-  const still = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const tabElement = (id: string): HTMLElement | null => strip?.querySelector<HTMLElement>(`#tab-${CSS.escape(id)}`) ?? null;
 
@@ -189,7 +188,7 @@
 
   // A tab moved by `shift` pixels slides there from where it was, rather than jump.
   function settle(element: HTMLElement | null, shift: number): void {
-    if (element !== null && shift !== 0 && !still()) {
+    if (element !== null && shift !== 0 && !prefersReducedMotion()) {
       element.animate([{ transform: `translateX(${shift}px)` }, { transform: "none" }], { duration: 150, easing: "ease-out" });
     }
   }

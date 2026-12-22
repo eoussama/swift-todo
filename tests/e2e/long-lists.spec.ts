@@ -12,24 +12,28 @@ const COUNT = 60;
  * Holds a list at its first rows: the next steps don't come until let go.
  *
  * @param page The popup.
- * @returns Lets them come.
+ * @returns Lets the next one come, or all of them.
  */
-async function hold(page: Page): Promise<() => Promise<void>> {
+async function hold(page: Page): Promise<{ next: () => Promise<void>; letGo: () => Promise<void> }> {
   await page.evaluate(() => {
-    const scope = globalThis as unknown as { letGo: () => void };
+    const scope = globalThis as unknown as { next: () => void; letGo: () => void };
     const wait = globalThis.setTimeout;
     const held: Array<() => void> = [];
 
     // The breath between two steps.
     globalThis.setTimeout = ((step: () => void, ms?: number) => (ms === 16 ? held.push(step) : wait(step, ms))) as typeof setTimeout;
 
+    scope.next = () => held.splice(0).forEach(step => step());
     scope.letGo = () => {
       globalThis.setTimeout = wait;
-      held.forEach(step => step());
+      scope.next();
     };
   });
 
-  return async () => page.evaluate(() => (globalThis as unknown as { letGo: () => void }).letGo());
+  return {
+    next: async () => page.evaluate(() => (globalThis as unknown as { next: () => void }).next()),
+    letGo: async () => page.evaluate(() => (globalThis as unknown as { letGo: () => void }).letGo()),
+  };
 }
 
 /**
@@ -174,7 +178,7 @@ test.describe("a long list", () => {
     await title.click();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(1);
 
-    const letGo = await hold(popup);
+    const { letGo } = await hold(popup);
 
     await title.click();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(13);
@@ -245,7 +249,7 @@ test.describe("a long list", () => {
     await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
     await row(popup, "Home 40").focus();
 
-    const letGo = await hold(popup);
+    const { letGo } = await hold(popup);
 
     await seed({ sync: { lists: [{ i: "work", n: "Work" }] } });
     await expect(row(popup, "Work 0")).toBeAttached();
@@ -359,21 +363,73 @@ test.describe("a long list", () => {
     await expect.poll(async () => (await listedTexts(popup)).filter(text => /^Home (?:39|4[0-4])$/.test(text))).toEqual(["Home 39", "Home 41", "Home 42", "Home 40", "Home 43", "Home 44"]);
   });
 
-  test("builds nothing more for a press on a handle that isn't for a drag", async ({ popup }) => {
+  test("builds nothing more for a right click on a handle", async ({ popup }) => {
     await popup.getByRole("tab", { name: "Work" }).click();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
     await hold(popup);
     await popup.getByRole("tab", { name: "Home" }).click();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
 
-    const handle = row(popup, "Home 2").getByLabel("Drag to reorder");
-
-    // On a Mac, that's a right click too.
-    await handle.click({ modifiers: ["Control"] });
-    await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
-    await handle.click({ button: "right" });
+    await row(popup, "Home 2").getByLabel("Drag to reorder").click({ button: "right" });
     await expect(popup.getByRole("menu")).toBeVisible();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
+  });
+
+  test("still opens at once after a handle was let go of where the popup can't tell", async ({ popup }) => {
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    await row(popup, "Work 2").getByLabel("Drag to reorder").hover();
+    await popup.mouse.down();
+    await popup.evaluate(() => addEventListener("pointerup", event => event.stopImmediatePropagation(), { capture: true, once: true }));
+    await popup.mouse.up();
+    await popup.mouse.move(150, 200);
+
+    const { rows } = await openAtOnce(popup, "home");
+
+    expect(rows.length).toBeLessThan(COUNT);
+  });
+
+  test("keeps the row with the focus as a to-do comes in above it, the rest still filling in", async ({ popup, seed }) => {
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+
+    const { next, letGo } = await hold(popup);
+
+    await popup.getByRole("tab", { name: "Home" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
+    await next();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(24);
+
+    // The last one there.
+    await row(popup, "Home 24").focus();
+    await seed({ sync: { "t:first0000": record("First", generateNKeysBetween(null, "a0", 1)[0]!, { l: "home" }) } });
+    await expect(popup.getByRole("button", { name: /^To do/ })).toContainText("60");
+    await expect(row(popup, "Home 24")).toBeFocused();
+    await letGo();
+    await expect(row(popup, "First")).toBeAttached();
+    await expect(row(popup, "Home 24")).toBeFocused();
+  });
+
+  test("lets Tab into the to-dos while they still fill in, wherever it was before", async ({ popup }) => {
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    await row(popup, "Work 40").focus();
+    await popup.getByRole("button", { name: "Search to-dos" }).click();
+
+    const search = popup.getByRole("searchbox", { name: "Search to-dos" });
+    const stop = popup.locator("[data-todo-row][tabindex=\"0\"]");
+
+    await search.fill("Work 50");
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(1);
+
+    const { letGo } = await hold(popup);
+
+    await search.fill("");
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(13);
+    await expect(stop).toHaveAccessibleName(/^Work 0/);
+    await letGo();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    await expect(stop).toHaveAccessibleName(/^Work 40/);
   });
 
   test("drags a row while the rest still fills in", async ({ popup }) => {
