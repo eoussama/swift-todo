@@ -2,11 +2,14 @@ import type { Page } from "@playwright/test";
 
 import { generateNKeysBetween } from "fractional-indexing";
 
-import { expect, listedTexts, record, row, test } from "./fixtures";
+import { dragRow, expect, listedTexts, record, row, test } from "./fixtures";
 
 
 
 const COUNT = 60;
+
+// The extension API, inside `worker.evaluate` callbacks.
+type TChrome = { chrome: { storage: { sync: { set: (items: object) => Promise<void> } } } };
 
 /**
  * Holds a list at its first rows: the next steps don't come until let go.
@@ -214,6 +217,67 @@ test.describe("a long list", () => {
     expect(await next.locator("[data-todo-row]").count()).toBeLessThan(COUNT);
   });
 
+  test("keeps an edit going when its list goes away elsewhere, and All opens instead", async ({ popup, worker }) => {
+    await popup.getByRole("tab", { name: "Home" }).click();
+    await row(popup, "Home 50").getByText("Home 50").click();
+    await popup.getByLabel("Edit to-do").pressSequentially(" and");
+    await hold(popup);
+
+    await worker.evaluate(async () => (globalThis as unknown as TChrome).chrome.storage.sync.set({ lists: [{ i: "work", n: "Work" }] }));
+    await expect(popup.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
+    await expect(row(popup, "Work 0")).toBeAttached();
+    await expect(popup.getByLabel("Edit to-do")).toBeFocused();
+    await popup.keyboard.type(" more");
+    await expect(popup.getByLabel("Edit to-do")).toHaveValue("Home 50 and more");
+  });
+
+  test("leaves a row where it is when its handle is pressed with others still to come above it", async ({ popup }) => {
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await popup.getByRole("button", { name: "Search to-dos" }).click();
+
+    const search = popup.getByRole("searchbox", { name: "Search to-dos" });
+
+    await search.fill("Work 50");
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(1);
+
+    const letGo = await hold(popup);
+
+    await search.fill("");
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(13);
+
+    const line = row(popup, "Work 50");
+
+    await line.hover();
+
+    const top = (await line.boundingBox())!.y;
+
+    await line.getByLabel("Drag to reorder").hover();
+    await popup.mouse.down();
+    expect((await line.boundingBox())!.y).toBe(top);
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(13);
+    await popup.mouse.up();
+    await letGo();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+  });
+
+  test("keeps a drag going while many to-dos come in from elsewhere", async ({ popup, worker }) => {
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    await hold(popup);
+
+    // Twenty more in progress, in the section under the one dragged in.
+    const more = Object.fromEntries(generateNKeysBetween("b20", null, 20).map((position, i) => [`t:more${String(i).padStart(6, "0")}`, record(`More ${i}`, position, { l: "work", g: "doing" })]));
+
+    await dragRow(row(popup, "Work 0"), row(popup, "Work 3"), {
+      meanwhile: async () => {
+        await worker.evaluate(async items => (globalThis as unknown as TChrome).chrome.storage.sync.set(items), more);
+        await expect(popup.getByRole("button", { name: /^In progress/ })).toContainText("21");
+      },
+    });
+    await expect.poll(async () => (await listedTexts(popup)).slice(0, 4)).toEqual(["Work 2", "Work 3", "Work 0", "Work 4"]);
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT + 20);
+  });
+
   test("drags a row while the rest still fills in", async ({ popup }) => {
     await popup.getByRole("tab", { name: "Work" }).click();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
@@ -222,18 +286,7 @@ test.describe("a long list", () => {
     await expect(row(popup, "Home 0")).toBeVisible();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
 
-    await row(popup, "Home 0").hover();
-
-    const handle = (await row(popup, "Home 0").getByLabel("Drag to reorder").boundingBox())!;
-    const target = (await row(popup, "Home 3").boundingBox())!;
-
-    await popup.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-    await popup.mouse.down();
-    await popup.mouse.move(handle.x + handle.width / 2, target.y + target.height / 2, { steps: 12 });
-    await popup.mouse.move(handle.x + handle.width / 2, target.y + target.height / 2 + 4);
-    await popup.waitForTimeout(250);
-    await popup.mouse.up();
-
+    await dragRow(row(popup, "Home 0"), row(popup, "Home 3"));
     await expect.poll(async () => (await listedTexts(popup)).slice(0, 4)).toEqual(["Home 2", "Home 3", "Home 0", "Home 4"]);
     await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
   });

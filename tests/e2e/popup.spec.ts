@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { addLists, addTodos, expect, listedTexts, row, rowAction, settled, test } from "./fixtures";
+import { addLists, addTodos, dragRow, expect, listedTexts, row, rowAction, settled, test } from "./fixtures";
 
 
 
@@ -644,27 +644,7 @@ test.describe("keyboard", () => {
 test.describe("drag and drop", () => {
   test("reorders with the drag handle and keeps the order", async ({ popup, openPopup }) => {
     await addTodos(popup, "A", "B", "C");
-    await row(popup, "A").hover();
-
-    const handle = await row(popup, "A").getByLabel("Drag to reorder").boundingBox();
-    const target = await row(popup, "C").boundingBox();
-
-    const startY = handle!.y + handle!.height / 2;
-    const endY = target!.y + target!.height * 0.8;
-
-    await popup.mouse.move(handle!.x + handle!.width / 2, startY);
-    await popup.mouse.down();
-    await popup.waitForTimeout(80);
-
-    // Move in small, spaced steps: the drag library reacts on timers, not on single events.
-    for (let step = 1; step <= 16; step++) {
-      await popup.mouse.move(handle!.x + handle!.width / 2, startY + (endY - startY) * step / 16, { steps: 4 });
-      await popup.waitForTimeout(50);
-    }
-
-    await popup.waitForTimeout(150);
-
-    await popup.mouse.up();
+    await dragRow(row(popup, "A"), row(popup, "C"));
     await expect.poll(async () => listedTexts(popup)).toEqual(["B", "C", "A"]);
 
     const reopened = await openPopup();

@@ -298,3 +298,42 @@ export async function choose(scope: Locator, label: string, option: string): Pro
   await scope.getByRole("combobox", { name: label }).click();
   await scope.page().getByRole("option", { name: option, exact: true }).click();
 }
+
+/**
+ * Drags a row by its handle, over another one, and lets go there.
+ *
+ * @param from The row.
+ * @param to The row it's dragged over.
+ * @param options What else happens.
+ * @param options.meanwhile Run once it has moved off its place, before it goes on.
+ * @returns Once let go.
+ */
+export async function dragRow(from: ReturnType<typeof row>, to: ReturnType<typeof row>, { meanwhile }: { meanwhile?: () => Promise<void> } = {}): Promise<void> {
+  const page = from.page();
+  const { mouse } = page;
+
+  await from.hover();
+
+  const handle = (await from.getByLabel("Drag to reorder").boundingBox())!;
+  const target = (await to.boundingBox())!;
+  const x = handle.x + handle.width / 2;
+  const startY = handle.y + handle.height / 2;
+  const endY = target.y + target.height * 0.8;
+
+  await mouse.move(x, startY);
+  await mouse.down();
+  await page.waitForTimeout(80);
+
+  // Move in small, spaced steps: the drag library reacts on timers, not on single events.
+  for (let step = 1; step <= 16; step++) {
+    await mouse.move(x, startY + (endY - startY) * step / 16, { steps: 4 });
+    await page.waitForTimeout(50);
+
+    if (step === 4) {
+      await meanwhile?.();
+    }
+  }
+
+  await page.waitForTimeout(150);
+  await mouse.up();
+}

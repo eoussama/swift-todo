@@ -133,9 +133,14 @@
   const STEP_ROWS = 12;
   const BREATH_MS = 16;
   let built = $state.raw<{ list: string; ids: ReadonlySet<string> }>({ list: "", ids: new Set() });
-  // An edit left open when the popup closed opens again with its row, so that one doesn't wait for its turn.
-  const edited = readTodoDraft("row")?.id;
   const open = $derived.by(() => {
+    // The drag library has its section's rows for now, all of them.
+    if (dragging !== null) {
+      return unfolded;
+    }
+
+    // The row being edited stays too, whatever list opens, and one left so when the popup closed comes at once.
+    const edited = readTodoDraft("row")?.id;
     const part: Record<TStatus, Array<TItem>> = { todo: [], doing: [], done: [] };
     let left = STEP_ROWS;
 
@@ -146,9 +151,11 @@
     return left < 0 ? part : unfolded;
   });
   const whole = $derived(open === unfolded);
+  // The rows there are, in order.
+  const there = $derived(order.flatMap(section => open[section]));
 
   $effect(() => {
-    const next = { list: store.activeFilter, ids: new Set(order.flatMap(section => open[section].map(todo => todo.id))) };
+    const next = { list: store.activeFilter, ids: new Set(there.map(todo => todo.id)) };
 
     if (whole) {
       built = next;
@@ -161,11 +168,19 @@
     return () => clearTimeout(timer);
   });
 
-  // Builds what's left at once, for what can't wait for it: the focus going to a row not there yet, or a drag.
+  // Builds what's left at once, for what can't wait for it.
   function finish(): void {
     if (!whole) {
       built = { list: store.activeFilter, ids: new Set(places.keys()) };
       flushSync();
+    }
+  }
+
+  // Rows only drag once they're all there: pressing one's handle doesn't wait for that. (Unless some are still to
+  // come above it: they would push it away from the pointer.)
+  function grab(id: string): void {
+    if (there[places.get(id) ?? -1]?.id === id) {
+      finish();
     }
   }
 
@@ -768,7 +783,7 @@
       onhidden={hidden => void store.update(todo.id, { hidden })}
       onpinned={pinned => void store.update(todo.id, { pinned })}
       onshowtoday={() => void store.setFilter("today")}
-      ongrab={finish}
+      ongrab={() => grab(todo.id)}
       onmove={manual ? delta => void move(todo, index, delta) : undefined}
       onnavigate={target => navigate(index, target)}
     />
