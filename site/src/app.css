@@ -221,8 +221,10 @@ kbd {
   border-radius: 7px;
 }
 
-/* Sticker-like buttons with a flat offset shadow that presses in. */
+/* Sticker-like buttons with a flat offset shadow that presses in, from however high each size stands. */
 .button {
+  --lift: 5px;
+
   display: inline-flex;
   gap: 10px;
   align-items: center;
@@ -237,7 +239,7 @@ kbd {
   background: var(--button);
   border: 3px solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 5px 0 var(--shadow);
+  box-shadow: 0 var(--lift) 0 var(--shadow);
   transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
 }
 
@@ -246,7 +248,7 @@ kbd {
 }
 
 .button:active {
-  transform: translateY(4px);
+  transform: translateY(calc(var(--lift) - 1px));
   box-shadow: 0 1px 0 var(--shadow);
 }
 
@@ -256,11 +258,12 @@ kbd {
 }
 
 .button.small {
+  --lift: 4px;
+
   min-height: 42px;
   padding: 6px 16px;
   font-size: 16px;
   border-radius: 12px;
-  box-shadow: 0 4px 0 var(--shadow);
 }
 
 .button svg {

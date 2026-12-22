@@ -203,6 +203,32 @@ for (const width of [320, 390, 768]) {
   });
 }
 
+test("presses its buttons into their shadow, the header's small one like the install section's", async ({ page }) => {
+  await page.goto("/");
+
+  for (const button of [page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Install" }), page.locator("#install .button").first()]) {
+    // How far down the button is, and how far its shadow reaches below it.
+    const pressed = async () => button.evaluate((element) => {
+      const { transform, boxShadow } = getComputedStyle(element);
+
+      return { down: new DOMMatrix(transform).m42, shadow: Number(/ 0px (\d+(?:\.\d+)?)px 0px/.exec(boxShadow)![1]) };
+    });
+
+    await button.hover();
+
+    const { shadow } = await pressed();
+
+    expect(shadow).toBeGreaterThan(1);
+    await page.mouse.down();
+    // It goes down as far as its shadow shrinks, so the shadow's own edge stays put.
+    await expect.poll(pressed).toEqual({ down: shadow - 1, shadow: 1 });
+    // Let go elsewhere, it isn't a click.
+    await page.mouse.move(0, 400);
+    await page.mouse.up();
+    await expect.poll(pressed).toEqual({ down: 0, shadow });
+  }
+});
+
 test("folds the section links and Privacy into a menu on phones, which closes on a pick", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/");
