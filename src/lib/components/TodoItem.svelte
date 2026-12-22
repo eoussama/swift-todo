@@ -92,6 +92,8 @@
     ontag: (tag: string) => void;
     /** Moves it one place up or down; left out in a sorted list, where the sort decides. */
     onmove?: (delta: -1 | 1) => void;
+    /** Its drag handle is pressed. */
+    ongrab: () => void;
     onnavigate: (target: "previous" | "next" | "first" | "last") => void;
     /** The stages of one's own there are. */
     stages: ReadonlyArray<TStage>;
@@ -125,6 +127,7 @@
     now,
     ontag,
     onmove,
+    ongrab,
     onnavigate,
     stages,
     onstatus,
@@ -250,6 +253,8 @@
     reached = true;
     await tick();
     statusAnchor = row?.querySelector<HTMLElement>("[data-chip=status]") ?? null;
+    // Where the focus goes back to once it closes.
+    statusAnchor?.focus();
     statusMenuOpen = true;
   }
 
@@ -266,10 +271,15 @@
     openMenu({ getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) });
   }
 
-  function followPointer(event: PointerEvent): void {
-    if (row === null) {
+  // The pointer comes to the row, or moves over it. Both count: a move may go to a plain button just replaced, and
+  // never get here.
+  function onpoint(event: PointerEvent): void {
+    if (row === null || event.pointerType === "touch") {
       return;
     }
+
+    // A pen that can't hover comes with its press, a tap like any other.
+    reached ||= event.buttons === 0;
 
     // They show near the row's end; once shown, they stay until the pointer heads back left past
     // the arrow before them (or past them, without one), so it can reach the arrow without a chase.
@@ -607,15 +617,9 @@
     reached = true;
     onfocus();
   }}
-  onpointerenter={(event) => {
-    if (event.pointerType !== "touch") {
-      reached = true;
-      // The move that comes with it may go to a plain button just replaced, and never get here.
-      followPointer(event);
-    }
-  }}
+  onpointerenter={onpoint}
   onkeydown={onRowKeydown}
-  onpointermove={followPointer}
+  onpointermove={onpoint}
   {oncontextmenu}
   onpaste={(event: ClipboardEvent) => {
     // Ctrl+V on the row, or in its editor, attaches what's copied, when that's files (a screenshot,
@@ -929,7 +933,7 @@
         {#snippet children(tip)}
           <!-- Not a tab stop: the keyboard reorders with Alt+arrows. -->
           <span
-            {...mergeProps(tip, { tabindex: undefined })}
+            {...mergeProps(tip, { tabindex: undefined, onpointerdown: ongrab })}
             use:dragHandle
             aria-label={i18n.t("item.drag")}
             class="flex h-7 w-6 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing"

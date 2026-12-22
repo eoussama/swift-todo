@@ -19,6 +19,7 @@
   import { ConfirmTwice } from "@/lib/components/confirm.svelte";
   import { Button } from "@/lib/components/ui/button";
 
+  import { readTodoDraft } from "@/lib/drafts.svelte";
   import { readFold, saveFold } from "@/lib/export/device";
   import { toDateString } from "@/lib/time/date";
   import { moveInOrder } from "@/lib/todos/lists";
@@ -120,73 +121,61 @@
     done: collapsed ? [] : done,
   });
 
-  // Another list (or tag) shows its first rows at once, enough to fill the popup, and the rest in steps with a
-  // breath between them to draw and to take a click: built in one go, a long list held everything up for a second.
-  const FIRST_ROWS = 12;
-  const MORE_ROWS = 12;
-  const BREATH_MS = 16;
-  // How many rows may be built, filled in the sections' order.
-  let built = $state.raw({ scope: "", rows: FIRST_ROWS });
-  const rows = $derived(built.scope === store.scope ? built.rows : FIRST_ROWS);
-  const total = $derived(unfolded.todo.length + unfolded.doing.length + unfolded.done.length);
-  const whole = $derived(rows >= total);
-  const open = $derived.by(() => {
-    if (whole) {
-      return unfolded;
-    }
+  // Every row, in order, built yet or not, and each one's place among them.
+  const all = $derived(order.flatMap(section => unfolded[section]));
+  const places = $derived(new Map(all.map((todo, index) => [todo.id, index])));
+  // The rows on show, which the keyboard moves through: none while a section is dragged.
+  const visible = $derived(folding ? [] : all);
 
+  // At most this many rows are built at once, enough to fill the popup, and the rest in steps with a breath between
+  // them to draw and to take a click: built in one go, a long list held everything up for a second. The ones already
+  // there stay, but for another list's.
+  const STEP_ROWS = 12;
+  const BREATH_MS = 16;
+  let built = $state.raw<{ list: string; ids: ReadonlySet<string> }>({ list: "", ids: new Set() });
+  // An edit left open when the popup closed opens again with its row, so that one doesn't wait for its turn.
+  const edited = readTodoDraft("row")?.id;
+  const open = $derived.by(() => {
     const part: Record<TStatus, Array<TItem>> = { todo: [], doing: [], done: [] };
-    let left = rows;
+    let left = STEP_ROWS;
 
     for (const section of order) {
-      part[section] = unfolded[section].slice(0, left);
-      left -= part[section].length;
+      part[section] = unfolded[section].filter(({ id }) => (built.list === store.activeFilter && built.ids.has(id)) || id === edited || left-- > 0);
     }
 
-    return part;
+    return left < 0 ? part : unfolded;
   });
+  const whole = $derived(open === unfolded);
 
   $effect(() => {
-    if (!store.loaded) {
-      return;
-    }
+    const next = { list: store.activeFilter, ids: new Set(order.flatMap(section => open[section].map(todo => todo.id))) };
 
-    // All there: whatever is added from here on shows right away. What a search finds leaves room for one more
-    // step, so that the list fills in again once it's cleared.
     if (whole) {
-      built = { scope: store.scope, rows: store.searched ? total + MORE_ROWS : Infinity };
+      built = next;
 
       return;
     }
 
-    const next = { scope: store.scope, rows: rows + MORE_ROWS };
     const timer = setTimeout(() => (built = next), BREATH_MS);
 
     return () => clearTimeout(timer);
   });
 
-  // Another list opens at its top.
+  // Builds what's left at once, for what can't wait for it: the focus going to a row not there yet, or a drag.
+  function finish(): void {
+    if (!whole) {
+      built = { list: store.activeFilter, ids: new Set(places.keys()) };
+      flushSync();
+    }
+  }
+
+  // Another list (or tag) opens at its top.
   $effect(() => {
     void store.scope;
+    active = 0;
     container?.scrollTo({ top: 0, behavior: "instant" });
   });
 
-  // The rows on show: none while a section is dragged.
-  const shown = $derived(folding ? { todo: [], doing: [], done: [] } : unfolded);
-  // Every row on show, in order, built yet or not; the keyboard moves through them all.
-  const visible = $derived(order.flatMap(section => shown[section]));
-  // Where each section's rows start among them.
-  const offsets = $derived.by(() => {
-    const starts = { todo: 0, doing: 0, done: 0 };
-    let count = 0;
-
-    for (const section of order) {
-      starts[section] = count;
-      count += shown[section].length;
-    }
-
-    return starts;
-  });
   // The sections with a title, in order: those that move, once there are two.
   const titled = $derived(order.filter(section => (section === "todo" ? todoTitled : section === "doing" ? zones.doing.length > 0 : done.length > 0)));
   const movable = $derived(titled.length > 1);
@@ -202,38 +191,18 @@
     }
   });
 
-  // A section that unfolds fills in as another list does, after the rows before it.
-  function unfold(section: TStatus): void {
-    built = { scope: store.scope, rows: Math.min(rows, offsets[section]) + MORE_ROWS };
-  }
-
   function toggleCollapsed(): void {
     collapsed = !collapsed;
-
-    if (!collapsed) {
-      unfold("done");
-    }
-
     saveFold(localStorage, "done", collapsed);
   }
 
   function toggleTodo(): void {
     todoFolded = !todoFolded;
-
-    if (!todoFolded) {
-      unfold("todo");
-    }
-
     saveFold(localStorage, "todo", todoFolded);
   }
 
   function toggleDoing(): void {
     doingFolded = !doingFolded;
-
-    if (!doingFolded) {
-      unfold("doing");
-    }
-
     saveFold(localStorage, "doing", doingFolded);
   }
 
@@ -278,14 +247,21 @@
     rowAt(visible.findIndex(item => item.id === id))?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "instant" : "smooth" });
   }
 
-  // Rows in DOM order, which matches `visible` once rendered. One that isn't built yet is built now, with all the others.
-  function rowAt(index: number): HTMLElement | undefined {
-    if (index >= rows) {
-      built = { scope: store.scope, rows: Infinity };
-      flushSync();
+  // The row of a to-do on show, built now if it wasn't yet.
+  function rowAt(index: number): HTMLElement | null {
+    const id = visible[index]?.id;
+
+    if (container === null || id === undefined) {
+      return null;
     }
 
-    return container?.querySelectorAll<HTMLElement>("[data-todo-row]")[index];
+    const selector = `[data-todo-id="${CSS.escape(id)}"]`;
+
+    if (container.querySelector(selector) === null) {
+      finish();
+    }
+
+    return container.querySelector<HTMLElement>(selector);
   }
 
   function focusRow(index: number): void {
@@ -479,7 +455,7 @@
 
     if (to !== -1) {
       await store.move(id, to);
-      active = offsets[zone] + position;
+      active = places.get(id) ?? active;
     }
   }
 
@@ -722,9 +698,9 @@
 
         {#if open.done.length > 0}
           <ul id="done-list" aria-label={i18n.t("list.doneLabel")} hidden={folding}>
-            {#each open.done as todo, j (todo.id)}
+            {#each open.done as todo (todo.id)}
               <li animate:flip={{ duration: FLIP_MS }}>
-                {@render item(todo, offsets.done + j, false)}
+                {@render item(todo, false)}
               </li>
             {/each}
           </ul>
@@ -754,9 +730,9 @@
         onconsider={event => consider(name, event)}
         onfinalize={event => void finalize(name, event)}
       >
-        {#each open[name] as todo, index (todo.id)}
+        {#each open[name] as todo (todo.id)}
           <li animate:flip={{ duration: FLIP_MS }}>
-            {@render item(todo, offsets[name] + index, manual)}
+            {@render item(todo, manual)}
           </li>
         {/each}
       </ul>
@@ -764,12 +740,13 @@
   {/snippet}
 
   <!-- A row, open or done; its place counts across both lists, for the keyboard. -->
-  {#snippet item(todo: TItem, index: number, draggable: boolean)}
+  {#snippet item(todo: TItem, draggable: boolean)}
+    {@const index = places.get(todo.id) ?? -1}
     <TodoItem
       {todo}
       {syncAvailable}
       {draggable}
-      tabindex={index === Math.min(active, rows - 1, visible.length - 1) ? 0 : -1}
+      tabindex={index === Math.min(active, visible.length - 1) ? 0 : -1}
       onfocus={() => (active = index)}
       ontoggle={() => void toggle(todo, index)}
       onsave={text => void store.update(todo.id, { text })}
@@ -791,6 +768,7 @@
       onhidden={hidden => void store.update(todo.id, { hidden })}
       onpinned={pinned => void store.update(todo.id, { pinned })}
       onshowtoday={() => void store.setFilter("today")}
+      ongrab={finish}
       onmove={manual ? delta => void move(todo, index, delta) : undefined}
       onnavigate={target => navigate(index, target)}
     />

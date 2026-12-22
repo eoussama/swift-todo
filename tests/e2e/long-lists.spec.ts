@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { generateNKeysBetween } from "fractional-indexing";
 
 import { expect, listedTexts, record, row, test } from "./fixtures";
@@ -5,6 +7,30 @@ import { expect, listedTexts, record, row, test } from "./fixtures";
 
 
 const COUNT = 60;
+
+/**
+ * Holds a list at its first rows: the next steps don't come until let go.
+ *
+ * @param page The popup.
+ * @returns Lets them come.
+ */
+async function hold(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const scope = globalThis as unknown as { letGo: () => void };
+    const wait = globalThis.setTimeout;
+    const held: Array<() => void> = [];
+
+    // The breath between two steps.
+    globalThis.setTimeout = ((step: () => void, ms?: number) => (ms === 16 ? held.push(step) : wait(step, ms))) as typeof setTimeout;
+
+    scope.letGo = () => {
+      globalThis.setTimeout = wait;
+      held.forEach(step => step());
+    };
+  });
+
+  return async () => page.evaluate(() => (globalThis as unknown as { letGo: () => void }).letGo());
+}
 
 // Two long lists, kept on the device: "Work 0" to "Work 59", and "Home 0" to "Home 59". The second of each is in
 // progress, so it comes last, in the section under To do.
@@ -144,6 +170,73 @@ test.describe("a long list", () => {
     expect(await right("clear")).toBeLessThan(COUNT);
     await expect(rows).toHaveCount(COUNT);
   });
+
+  test("keeps the rows already there as a section above them unfolds", async ({ popup }) => {
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+
+    const title = popup.getByRole("button", { name: /^To do/ });
+    // In progress, under To do.
+    const under = await row(popup, "Work 1").elementHandle();
+
+    await title.click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(1);
+
+    const letGo = await hold(popup);
+
+    await title.click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(13);
+    expect(await under!.evaluate(element => element.isConnected)).toBe(true);
+    await letGo();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    expect(await under!.evaluate(element => element.isConnected)).toBe(true);
+  });
+
+  test("opens an edit left far down it with the popup, before the rest fills in", async ({ popup, openPopup, context }) => {
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await row(popup, "Work 50").getByText("Work 50").click();
+    await popup.getByLabel("Edit to-do").pressSequentially(" and more");
+    await popup.close();
+
+    // Held at its first rows.
+    await context.addInitScript(() => {
+      const wait = globalThis.setTimeout;
+
+      globalThis.setTimeout = ((step: () => void, ms?: number) => (ms === 16 ? 0 : wait(step, ms))) as typeof setTimeout;
+    });
+
+    const next = await openPopup({ restored: true });
+    const editor = next.getByLabel("Edit to-do");
+
+    await expect(editor).toHaveValue("Work 50 and more");
+    await expect(editor).toBeFocused();
+    await expect(editor).toBeInViewport();
+    expect(await next.locator("[data-todo-row]").count()).toBeLessThan(COUNT);
+  });
+
+  test("drags a row while the rest still fills in", async ({ popup }) => {
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    await hold(popup);
+    await popup.getByRole("tab", { name: "Home" }).click();
+    await expect(row(popup, "Home 0")).toBeVisible();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
+
+    await row(popup, "Home 0").hover();
+
+    const handle = (await row(popup, "Home 0").getByLabel("Drag to reorder").boundingBox())!;
+    const target = (await row(popup, "Home 3").boundingBox())!;
+
+    await popup.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await popup.mouse.down();
+    await popup.mouse.move(handle.x + handle.width / 2, target.y + target.height / 2, { steps: 12 });
+    await popup.mouse.move(handle.x + handle.width / 2, target.y + target.height / 2 + 4);
+    await popup.waitForTimeout(250);
+    await popup.mouse.up();
+
+    await expect.poll(async () => (await listedTexts(popup)).slice(0, 4)).toEqual(["Home 2", "Home 3", "Home 0", "Home 4"]);
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+  });
 });
 
 test.describe("a row's menus and tooltips", () => {
@@ -171,6 +264,21 @@ test.describe("a row's menus and tooltips", () => {
     await row(popup, "Work 1").locator("[data-chip=status]").hover();
     await expect(popup.locator("[data-slot=tooltip-content]", { hasText: "Change its status" })).toBeVisible();
   });
+
+  test("open at the first tap of a pen that doesn't hover", async ({ popup, context }) => {
+    const chip = row(popup, "Work 1").locator("[data-chip=status]");
+
+    await chip.scrollIntoViewIfNeeded();
+
+    const box = (await chip.boundingBox())!;
+    const cdp = await context.newCDPSession(popup);
+    const pen = { x: box.x + box.width / 2, y: box.y + box.height / 2, button: "left", clickCount: 1, pointerType: "pen" } as const;
+
+    // Straight down on it: it comes to the row and presses at once.
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", buttons: 1, ...pen });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...pen });
+    await expect(popup.getByRole("menuitemradio", { name: "In progress" })).toBeVisible();
+  });
 });
 
 test.describe("on a touch screen", () => {
@@ -197,5 +305,10 @@ test.describe("on a touch screen", () => {
 
     expect(Math.abs(at.x - near.x)).toBeLessThan(40);
     expect(Math.min(Math.abs(at.y - near.y - near.height), Math.abs(at.y + at.height - near.y))).toBeLessThan(20);
+
+    // Closed, it gives the focus back.
+    await popup.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(chip).toBeFocused();
   });
 });
