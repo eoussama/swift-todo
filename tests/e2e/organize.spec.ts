@@ -6,14 +6,9 @@ test.describe("lists", () => {
   test("adds lists as tabs, files new to-dos in the open list, and remembers it", async ({ popup, openPopup }) => {
     await addTodos(popup, "In the inbox");
 
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Work");
-    await popup.keyboard.press("Enter");
+    await addLists(popup, "Work");
 
     const work = popup.getByRole("tab", { name: "Work" });
-
-    await expect(work).toHaveAttribute("aria-selected", "true");
-
     const input = popup.getByLabel("New to-do");
 
     await input.fill("Write the report");
@@ -122,13 +117,7 @@ test.describe("lists", () => {
   });
 
   test("scrolls the tabs only sideways, fading the edges that have more", async ({ popup }) => {
-    for (const name of ["Groceries", "Paperwork", "Side project", "Holidays"]) {
-      await popup.getByRole("button", { name: "New list" }).click();
-      await popup.keyboard.type(name);
-      await popup.keyboard.press("Enter");
-      // A new list's tab is selected once it's saved; clicking another tab before that would lose to it.
-      await expect(popup.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
-    }
+    await addLists(popup, "Groceries", "Paperwork", "Side project", "Holidays");
 
     const strip = popup.getByRole("tablist").locator("..");
     const state = async () => strip.evaluate(element => ({
@@ -160,12 +149,7 @@ test.describe("lists", () => {
   });
 
   test("opens with the open list's tab in view, however far along the strip", async ({ popup, openPopup }) => {
-    for (const name of ["Groceries", "Paperwork", "Side project", "Holidays"]) {
-      await popup.getByRole("button", { name: "New list" }).click();
-      await popup.keyboard.type(name);
-      await popup.keyboard.press("Enter");
-      await expect(popup.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
-    }
+    await addLists(popup, "Groceries", "Paperwork", "Side project", "Holidays");
 
     const reopened = await openPopup();
     const strip = reopened.getByRole("tablist").locator("..");
@@ -512,13 +496,10 @@ test.describe("settings", () => {
 
 test.describe("sorting", () => {
   test("sorts each list its own way from its tab's menu, remembered, and drags only in the order by hand", async ({ popup, openPopup }) => {
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Errands");
-    await popup.keyboard.press("Enter");
+    await addLists(popup, "Errands");
 
     const tab = popup.getByRole("tab", { name: "Errands" });
 
-    await expect(tab).toHaveAttribute("aria-selected", "true");
     await addTodos(popup, "banana", "Apple", "cherry");
     const radio = (name: string) => popup.getByRole("menuitemradio", { name });
 
@@ -755,9 +736,7 @@ test.describe("tab tooltips", () => {
 test.describe("duplicates", () => {
   test("says a to-do is already there as it's typed, and still adds it", async ({ popup }) => {
     await addTodos(popup, "Buy milk");
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Errands");
-    await popup.keyboard.press("Enter");
+    await addLists(popup, "Errands");
 
     const input = popup.getByLabel("New to-do");
     const notice = popup.locator("[data-duplicate]");

@@ -1,4 +1,6 @@
-import { addTodos, expect, listedTexts, row, rowAction, test } from "./fixtures";
+import { generateNKeysBetween } from "fractional-indexing";
+
+import { addTodos, expect, listedTexts, record, row, rowAction, test } from "./fixtures";
 
 
 
@@ -65,18 +67,11 @@ test("keeps a to-do on this device, then syncs it again", async ({ popup, storag
 
 test.describe("when sync storage is nearly full", () => {
   test.beforeEach(async ({ seed }) => {
-    const now = Date.now();
-    const record = (text: string, position: string, extra: object = {}) => ({ t: text, d: 0, p: position, c: now, u: now, ...extra });
     // "Synced one" is long (about 3 KB), so keeping it on the device frees real space.
     const sync: Record<string, unknown> = { "meta": { v: 1 }, "t:synced0001": record("Synced one ".padEnd(3_000, "."), "a0") };
 
     // About 97% of the 100 KB quota: past the 95% line, so nothing new fits.
-    // Positions "b" + two base-62 digits are valid fractional-indexing keys after "a…".
-    const digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-
-    for (let i = 0; i < 173; i++) {
-      const position = `b${digits[Math.floor(i / 62)]}${digits[i % 62]}`;
-
+    for (const [i, position] of generateNKeysBetween("a1", null, 173).entries()) {
       sync[`t:filler${String(i).padStart(4, "0")}`] = record(`Older note ${i} `.padEnd(480, "."), position);
     }
 

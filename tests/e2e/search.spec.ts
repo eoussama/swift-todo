@@ -1,4 +1,4 @@
-import { addTodos, expect, listedTexts, row, test } from "./fixtures";
+import { addLists, addTodos, expect, listedTexts, row, test } from "./fixtures";
 
 
 
@@ -65,11 +65,7 @@ test.describe("search", () => {
 
   test("searches the list on show, and offers the others", async ({ popup }) => {
     await addTodos(popup, "Milk");
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Work");
-    await popup.keyboard.press("Enter");
-    // The new list opens.
-    await expect(popup.getByRole("tab", { name: "Work" })).toHaveAttribute("aria-selected", "true");
+    await addLists(popup, "Work");
     await addTodos(popup, "Oat milk", "Slides");
 
     await popup.getByRole("button", { name: "Search to-dos" }).click();

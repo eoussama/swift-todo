@@ -274,13 +274,9 @@ test.describe("menus from the pointer", () => {
   });
 
   test("close a tab's menu when the tab is clicked, without opening it again", async ({ popup }) => {
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Home");
-    await popup.keyboard.press("Enter");
+    await addLists(popup, "Home");
 
     const tab = popup.getByRole("tab", { name: "Home" });
-
-    await expect(tab).toHaveAttribute("aria-selected", "true");
 
     // Its right-click menu.
     await tab.click({ button: "right" });

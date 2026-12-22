@@ -25,7 +25,7 @@ export default defineConfig({
   fullyParallel: true,
   // Each test runs a whole browser of its own. At Playwright's default, half the CPUs, each test takes
   // about twice as long, for no less time overall, and times out when the machine is busy elsewhere too.
-  ...(ci ? {} : { workers: "25%" }),
+  workers: ci ? undefined : "25%",
   forbidOnly: ci,
   retries: ci ? 1 : 0,
   reporter: ci ? [["github"], ["html", { open: "never", outputFolder: "../playwright-report" }]] : "list",

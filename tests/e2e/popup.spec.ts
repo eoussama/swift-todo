@@ -692,9 +692,7 @@ test.describe("tips", () => {
     await expect(tip).toHaveCount(0);
 
     // A list made: the tabs' menus.
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Groceries");
-    await popup.keyboard.press("Enter");
+    await addLists(popup, "Groceries");
     await expect(tip).toContainText("right-click any tab");
     await tip.getByRole("button", { name: "Got it" }).click();
     await expect(tip).toHaveCount(0);
