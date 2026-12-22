@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-22
+
+### Added
+
+- **Paste files while editing**: a screenshot or files pasted into a to-do being edited in place attach to it at once, and the edit stays open. Copied text still pastes as text.
+
+### Changed
+
+- A list opens at its top, rather than wherever the one before it was scrolled to.
+
+### Fixed
+
+- Switching lists shows the list right away, however long it is, instead of a second later.
+- The open tab's menu closes when another list opens (a new one that was still being saved, say), instead of turning into that list's menu.
+
+### Security
+
+- Updated css-what, parse5 and semver, used only to check the Firefox build, past their published advisories.
+
 ## [2.1.3] - 2026-12-09
 
 ### Added
@@ -169,7 +188,8 @@ A full rewrite.
 
 First stable release, for Chrome.
 
-[2.1.3]: https://github.com/eoussama/swift-todo/compare/v2.1.2...HEAD
+[2.2.0]: https://github.com/eoussama/swift-todo/compare/v2.1.3...HEAD
+[2.1.3]: https://github.com/eoussama/swift-todo/compare/v2.1.2...v2.1.3
 [2.1.2]: https://github.com/eoussama/swift-todo/compare/v2.1.0...v2.1.2
 [2.1.0]: https://github.com/eoussama/swift-todo/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/eoussama/swift-todo/compare/v1.1.1...v2.0.0
