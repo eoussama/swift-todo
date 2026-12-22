@@ -12,6 +12,7 @@
   import CloudExclamationIcon from "@lucide/svelte/icons/cloud-exclamation-point";
   import CloudOffIcon from "@lucide/svelte/icons/cloud-off";
   import CloudUploadIcon from "@lucide/svelte/icons/cloud-upload";
+  import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
   import EyeIcon from "@lucide/svelte/icons/eye";
   import EyeOffIcon from "@lucide/svelte/icons/eye-off";
   import GripVerticalIcon from "@lucide/svelte/icons/grip-vertical";
@@ -148,6 +149,12 @@
   let statusAnchor = $state<HTMLElement | null>(null);
 
   let menuOpen = $state(false);
+
+  // Whether the pointer or the focus has come to the row yet. Its menus and tooltips are built then: with
+  // every row, they kept a long list from showing for a second. Until then its buttons are plain ones, there
+  // for a screen reader or a tap. (A tap doesn't count: what it's on would be replaced before its click.)
+  let reached = $state(false);
+
   // The pointer at the row's end, over its menu and handle, where View and Edit then show too.
   const NEAR_END = 64;
   let nearEnd = $state(false);
@@ -156,9 +163,24 @@
   // Whether they show is left to CSS (hover, keyboard focus), as it is for the buttons themselves:
   // the pointer's own enter and leave events go missing when what was under it is taken away (the
   // text, as editing starts), which would leave the room kept, and the arrow off the line's end.
+  let actions = $state<HTMLElement | null>(null);
   let actionsWidth = $state(0);
   const LINE_END = 12;
   const actionsRoom = $derived(Math.max(LINE_END, actionsWidth - 12));
+
+  $effect(() => {
+    const element = actions;
+
+    if (element === null || !reached) {
+      return;
+    }
+
+    const observer = new ResizeObserver(() => (actionsWidth = element.offsetWidth));
+
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  });
 
   // Cut short to one line, the text gets a chevron chip that opens it up in place, and folds it back.
   let textEl = $state<HTMLElement | null>(null);
@@ -222,6 +244,21 @@
     }
   });
 
+  // At its button, or at the pointer.
+  function openMenu(anchor: typeof menuAnchor = null): void {
+    reached = true;
+    menuAnchor = anchor;
+    menuOpen = true;
+  }
+
+  async function openStatus(): Promise<void> {
+    // Tapped, the chip is replaced by the one with a tooltip: the menu opens at that one.
+    reached = true;
+    await tick();
+    statusAnchor = row?.querySelector<HTMLElement>("[data-chip=status]") ?? null;
+    statusMenuOpen = true;
+  }
+
   function oncontextmenu(event: MouseEvent): void {
     // The browser's own menu stays for the editor and for selected text (to copy it).
     if (editing || !(window.getSelection()?.isCollapsed ?? true)) {
@@ -232,9 +269,24 @@
 
     const { clientX: x, clientY: y } = event;
 
-    menuAnchor = { getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) };
-    menuOpen = true;
+    openMenu({ getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) });
   }
+
+  function followPointer(event: PointerEvent): void {
+    if (row === null) {
+      return;
+    }
+
+    // They show near the row's end; once shown, they stay until the pointer heads back left past
+    // the arrow before them (or past them, without one), so it can reach the arrow without a chase.
+    // (Opened, the arrow sits at the text's end instead, and doesn't count.)
+    const more = expanded ? undefined : row.querySelector("[data-chip=more]")?.getBoundingClientRect().left;
+    const buttons = row.querySelector("[data-near-actions]")?.getBoundingClientRect().left;
+    const keepFrom = Math.min(more ?? Infinity, buttons ?? Infinity);
+
+    nearEnd = event.clientX >= (nearEnd && keepFrom !== Infinity ? keepFrom - 4 : row.getBoundingClientRect().right - NEAR_END);
+  }
+
   let draft = $state("");
   let editor = $state<HTMLTextAreaElement | null>(null);
   // The text being edited, measured so the editor opens at least as tall as it was.
@@ -452,8 +504,7 @@
       toggleSync();
     }
     else if ((key === "m" || key === "M") && !event.ctrlKey && !event.metaKey) {
-      menuAnchor = null;
-      menuOpen = true;
+      openMenu();
     }
     else if ((key === "v" || key === "V") && !event.ctrlKey && !event.metaKey) {
       onview();
@@ -476,7 +527,7 @@
 
 <!-- A chip or mark on the line: a small button that opens what changes it, named in its tooltip. -->
 {#snippet chip(label: string, action: (event: MouseEvent) => void, content: Snippet, className: ClassValue, kind: string, shortcut?: string)}
-  <Tip {label} {shortcut}>
+  <Tip {label} {shortcut} ready={reached}>
     {#snippet children(tip)}
       <button
         {...mergeProps(tip, {
@@ -558,22 +609,19 @@
     (menuOpen || statusMenuOpen) && "[--row-bg:var(--row-focus)]!",
   ]}
   data-menu-target={menuOpen || statusMenuOpen ? "" : undefined}
-  {onfocus}
-  onkeydown={onRowKeydown}
-  onpointermove={(event) => {
-    if (row === null) {
-      return;
-    }
-
-    // They show near the row's end; once shown, they stay until the pointer heads back left past
-    // the arrow before them (or past them, without one), so it can reach the arrow without a chase.
-    // (Opened, the arrow sits at the text's end instead, and doesn't count.)
-    const more = expanded ? undefined : row.querySelector("[data-chip=more]")?.getBoundingClientRect().left;
-    const buttons = row.querySelector("[data-near-actions]")?.getBoundingClientRect().left;
-    const keepFrom = Math.min(more ?? Infinity, buttons ?? Infinity);
-
-    nearEnd = event.clientX >= (nearEnd && keepFrom !== Infinity ? keepFrom - 4 : row.getBoundingClientRect().right - NEAR_END);
+  onfocus={() => {
+    reached = true;
+    onfocus();
   }}
+  onpointerenter={(event) => {
+    if (event.pointerType !== "touch") {
+      reached = true;
+      // The move that comes with it may go to a plain button just replaced, and never get here.
+      followPointer(event);
+    }
+  }}
+  onkeydown={onRowKeydown}
+  onpointermove={followPointer}
   {oncontextmenu}
   onpaste={(event: ClipboardEvent) => {
     // Ctrl+V on the row, or in its editor, attaches what's copied, when that's files (a screenshot,
@@ -697,7 +745,7 @@
         {@const url = todo.source.url}
         <!-- Ahead of the text, clear of the buttons that cover the row's end on hover: the link's
              address on hover (unless the text is hidden), and a click opens it. -->
-        <Tip label={concealed ? i18n.t("menu.openSource") : url} class="break-all">
+        <Tip label={concealed ? i18n.t("menu.openSource") : url} class="break-all" ready={reached}>
           {#snippet children(tip)}
             <button
               {...mergeProps(tip, {
@@ -734,10 +782,7 @@
       >{segment.value}</button>{:else}{segment.value}{/if}{/each}{/if}</span>
       <!-- After the text, its details as chips; each opens what changes it. -->
       {#if statusNote !== null}
-        {@render chip(i18n.t("item.changeStatus"), (event) => {
-          statusAnchor = event.currentTarget as HTMLElement;
-          statusMenuOpen = true;
-        }, statusChip, [DETAIL, "ml-1 max-w-32 gap-1 truncate px-1.5"], "status", "I")}
+        {@render chip(i18n.t("item.changeStatus"), () => void openStatus(), statusChip, [DETAIL, "ml-1 max-w-32 gap-1 truncate px-1.5"], "status", "I")}
       {/if}
       {#if dueLabel !== null}
         {@render chip(
@@ -783,7 +828,7 @@
   <!-- Actions float over the end of the row on hover or focus, instead of taking room from the text. -->
   <div
     data-row-actions
-    bind:offsetWidth={actionsWidth}
+    bind:this={actions}
     class={[
       // Only the buttons take clicks; the fade in front of them lets them through to the text and tags.
       "pointer-events-none absolute top-[8px] right-1 flex items-center gap-px rounded-r-md pl-5 opacity-0 transition-opacity [&>*]:pointer-events-auto",
@@ -795,84 +840,102 @@
   >
     <!-- Show, View and Edit only once the pointer nears the row's end, where they are; erasing is in the menu. -->
     <div class={["items-center gap-px", nearEnd || menuOpen ? "flex" : "hidden group-focus-visible/row:flex"]} data-near-actions>
-      {#if todo.hidden}
+      {#if reached}
+        {#if todo.hidden}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            tabindex={-1}
+            tooltip={revealed ? i18n.t("item.hide") : i18n.t("item.show")}
+            aria-pressed={revealed}
+            onclick={() => (revealed = !revealed)}
+          >
+            {#if revealed}<EyeOffIcon />{:else}<EyeIcon />{/if}
+          </Button>
+        {/if}
+
         <Button
           variant="ghost"
           size="icon-xs"
           tabindex={-1}
-          tooltip={revealed ? i18n.t("item.hide") : i18n.t("item.show")}
-          aria-pressed={revealed}
-          onclick={() => (revealed = !revealed)}
+          tooltip={i18n.t("menu.view")}
+          shortcut="V"
+          onclick={onview}
         >
-          {#if revealed}<EyeOffIcon />{:else}<EyeIcon />{/if}
+          <Maximize2Icon />
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          tabindex={-1}
+          tooltip={i18n.t("item.edit")}
+          shortcut="Enter"
+          onclick={startEdit}
+        >
+          <PencilIcon />
         </Button>
       {/if}
-
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        tabindex={-1}
-        tooltip={i18n.t("menu.view")}
-        shortcut="V"
-        onclick={onview}
-      >
-        <Maximize2Icon />
-      </Button>
-
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        tabindex={-1}
-        tooltip={i18n.t("item.edit")}
-        shortcut="Enter"
-        onclick={startEdit}
-      >
-        <PencilIcon />
-      </Button>
     </div>
 
-    <DropdownMenu.Root bind:open={statusMenuOpen}>
-      <DropdownMenu.Content customAnchor={statusAnchor} align="start" class="min-w-40">
-        <StatusItems {status} {stage} {stages} {onstatus} />
-      </DropdownMenu.Content>
-    </DropdownMenu.Root>
+    {#if reached}
+      <DropdownMenu.Root bind:open={statusMenuOpen}>
+        <DropdownMenu.Content customAnchor={statusAnchor} align="start" class="min-w-40">
+          <StatusItems {status} {stage} {stages} {onstatus} />
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    {/if}
 
-    <RowMenu
-      {todo}
-      {status}
-      {stage}
-      {stages}
-      {onstatus}
-      {lists}
-      {syncAvailable}
-      bind:open={menuOpen}
-      anchor={menuAnchor}
-      {onmoveto}
-      {onschedule}
-      {onview}
-      onedit={() => void startEdit()}
-      oneditfull={() => oneditfull()}
-      {onremove}
-      {onlink}
-      {onrepeat}
-      {pinnedToday}
-      ontoday={() => ontoday(!pinnedToday)}
-      {onhidden}
-      {onpinned}
-      tags={todo.hidden ? [] : segments.flatMap(segment => (segment.kind === "tag" ? [segment.tag] : []))}
-      {ontag}
-      {onmove}
-      onsync={synced => onsync(synced)}
-      onclosed={() => {
-        // Unless it closed into editing, which has the focus already.
-        if (!editing) {
-          row?.focus();
-        }
-      }}
-    />
+    {#if reached}
+      <RowMenu
+        {todo}
+        {status}
+        {stage}
+        {stages}
+        {onstatus}
+        {lists}
+        {syncAvailable}
+        bind:open={menuOpen}
+        anchor={menuAnchor}
+        {onmoveto}
+        {onschedule}
+        {onview}
+        onedit={() => void startEdit()}
+        oneditfull={() => oneditfull()}
+        {onremove}
+        {onlink}
+        {onrepeat}
+        {pinnedToday}
+        ontoday={() => ontoday(!pinnedToday)}
+        {onhidden}
+        {onpinned}
+        tags={todo.hidden ? [] : segments.flatMap(segment => (segment.kind === "tag" ? [segment.tag] : []))}
+        {ontag}
+        {onmove}
+        onsync={synced => onsync(synced)}
+        onclosed={() => {
+          // Unless it closed into editing, which has the focus already.
+          if (!editing) {
+            row?.focus();
+          }
+        }}
+      />
+    {:else}
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        tabindex={-1}
+        aria-label={i18n.t("menu.more")}
+        aria-haspopup="menu"
+        aria-expanded={false}
+        onclick={() => openMenu()}
+      >
+        <EllipsisIcon />
+      </Button>
+    {/if}
 
     {#if draggable}
-      <Tip label={i18n.t("item.drag")} shortcut="Alt+↑ / ↓">
+      <Tip label={i18n.t("item.drag")} shortcut="Alt+↑ / ↓" ready={reached}>
         {#snippet children(tip)}
           <!-- Not a tab stop: the keyboard reorders with Alt+arrows. -->
           <span

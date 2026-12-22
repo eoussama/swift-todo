@@ -512,6 +512,11 @@ test.describe("everyday use", () => {
     await expect(row(popup, "Pay rent")).toBeVisible();
     await popup.getByLabel("New to-do").fill("Pay rent tomorrow");
 
+    // A row's tooltips are built once it's pointed at.
+    for (const line of await popup.locator("[data-todo-row]").all()) {
+      await line.hover();
+    }
+
     const untipped = await popup.evaluate(() => [...document.querySelectorAll("button:not([role=checkbox]), [aria-label='Drag to reorder']")]
       .filter(control => control.textContent.trim() === "" && !control.hasAttribute("data-tooltip-trigger"))
       .map(control => control.outerHTML.slice(0, 120)));

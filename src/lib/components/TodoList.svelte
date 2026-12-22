@@ -10,7 +10,7 @@
   import CircleDashedIcon from "@lucide/svelte/icons/circle-dashed";
   import EraserIcon from "@lucide/svelte/icons/eraser";
   import TrashIcon from "@lucide/svelte/icons/trash";
-  import { tick } from "svelte";
+  import { flushSync, tick } from "svelte";
   import { dragHandleZone } from "svelte-dnd-action";
   import { flip } from "svelte/animate";
   import { SvelteMap } from "svelte/reactivity";
@@ -114,11 +114,72 @@
   const order = $derived(sectionDrag === null ? store.prefs.sections : reorderSections(store.prefs.sections, sectionDrag.order));
 
   // The rows of each section unless folded by hand: they stay in the page during a drag, only hidden.
-  const open = $derived({
+  const unfolded = $derived({
     todo: todoTitled && todoFolded ? [] : zones.todo,
     doing: doingFolded ? [] : zones.doing,
     done: collapsed ? [] : done,
   });
+
+  // Another list (or tag) shows its first rows at once, enough to fill the popup, and the rest in steps with a
+  // breath between them to draw and to take a click: built in one go, a long list held everything up for a second.
+  const FIRST_ROWS = 12;
+  const MORE_ROWS = 12;
+  const BREATH_MS = 16;
+  const scope = $derived(`${store.activeFilter}#${store.tagFilter ?? ""}`);
+  let built = $state.raw({ scope: "", rows: FIRST_ROWS });
+  const rows = $derived(built.scope === scope ? built.rows : FIRST_ROWS);
+  const whole = $derived(rows === Infinity);
+  // The rows built so far, filled in the sections' order.
+  const open = $derived.by(() => {
+    if (whole) {
+      return unfolded;
+    }
+
+    const part: Record<TStatus, Array<TItem>> = { todo: [], doing: [], done: [] };
+    let left = rows;
+
+    for (const section of order) {
+      part[section] = unfolded[section].slice(0, left);
+      left -= part[section].length;
+    }
+
+    return part;
+  });
+
+  $effect(() => {
+    if (whole || !store.loaded) {
+      return;
+    }
+
+    const now = scope;
+    const total = unfolded.todo.length + unfolded.doing.length + unfolded.done.length;
+
+    // All there: whatever is added to it from here on shows right away.
+    if (rows >= total) {
+      built = { scope: now, rows: Infinity };
+
+      return;
+    }
+
+    const next = rows + MORE_ROWS;
+    const timer = setTimeout(() => (built = { scope: now, rows: next }), BREATH_MS);
+
+    return () => clearTimeout(timer);
+  });
+
+  // Another list opens at its top.
+  $effect(() => {
+    void scope;
+    container?.scrollTo({ top: 0, behavior: "instant" });
+  });
+
+  // Builds what's left at once, to move to a row that may not be there yet.
+  function finish(): void {
+    if (!whole) {
+      built = { scope, rows: Infinity };
+      flushSync();
+    }
+  }
   // The rows on show: none while a section is dragged.
   const shown = $derived(folding ? { todo: [], doing: [], done: [] } : open);
   // Every row on show, in order; the keyboard moves through them all.
@@ -203,6 +264,8 @@
    * @param id The to-do's ID.
    */
   export function reveal(id: string): void {
+    finish();
+
     const element = container?.querySelector(`[data-todo-id="${CSS.escape(id)}"]`);
 
     element?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "instant" : "smooth" });
@@ -225,6 +288,8 @@
   }
 
   function focusTodo(id: string): void {
+    finish();
+
     const index = visible.findIndex(item => item.id === id);
 
     if (index !== -1) {
@@ -239,6 +304,7 @@
       return;
     }
 
+    finish();
     focusRow({ previous: index - 1, next: index + 1, first: 0, last: visible.length - 1 }[target]);
   }
 
@@ -647,7 +713,7 @@
 
         {#if open.done.length > 0}
           <ul id="done-list" aria-label={i18n.t("list.doneLabel")} hidden={folding}>
-            {#each done as todo, j (todo.id)}
+            {#each open.done as todo, j (todo.id)}
               <li animate:flip={{ duration: FLIP_MS }}>
                 {@render item(todo, offsets.done + j, false)}
               </li>
@@ -666,19 +732,19 @@
         aria-label={label}
         hidden={folding}
         use:dragHandleZone={{
-          items: zones[name],
+          items: open[name],
           type: name,
           flipDurationMs: FLIP_MS,
           zoneTabIndex: -1,
           zoneItemTabIndex: -1,
           autoAriaDisabled: true,
           dropTargetStyle: {},
-          dragDisabled: !manual,
+          dragDisabled: !manual || !whole,
         }}
         onconsider={event => consider(name, event)}
         onfinalize={event => void finalize(name, event)}
       >
-        {#each zones[name] as todo, index (todo.id)}
+        {#each open[name] as todo, index (todo.id)}
           <li animate:flip={{ duration: FLIP_MS }}>
             {@render item(todo, offsets[name] + index, manual)}
           </li>

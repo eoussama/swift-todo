@@ -13,22 +13,28 @@
     class?: string;
     /** Its keyboard shortcut, shown as keys at the right end. */
     shortcut?: string;
+    /** False leaves the tooltip out for now, and the element plain: a tooltip takes a while to build, times every row of a list. */
+    ready?: boolean;
     /** The element, given the props that make it the trigger; merge them with its own through `mergeProps`. */
     children: Snippet<[Record<string, unknown>]>;
   };
 
-  const { label, side = "top", class: className = "", shortcut, children }: Props = $props();
+  const { label, side = "top", class: className = "", shortcut, ready = true, children }: Props = $props();
 </script>
 
 <!-- A tooltip for an icon-only control that isn't a `Button` (those take a `tooltip` prop). -->
-<Tooltip.Root>
-  <Tooltip.Trigger>
-    {#snippet child({ props })}
-      {@render children(props)}
-    {/snippet}
-  </Tooltip.Trigger>
-  <Tooltip.Content {side} class={className}>
-    {label}
-    {#if shortcut !== undefined}<Keys keys={shortcut} class="ml-1.5" />{/if}
-  </Tooltip.Content>
-</Tooltip.Root>
+{#if ready}
+  <Tooltip.Root>
+    <Tooltip.Trigger>
+      {#snippet child({ props })}
+        {@render children(props)}
+      {/snippet}
+    </Tooltip.Trigger>
+    <Tooltip.Content {side} class={className}>
+      {label}
+      {#if shortcut !== undefined}<Keys keys={shortcut} class="ml-1.5" />{/if}
+    </Tooltip.Content>
+  </Tooltip.Root>
+{:else}
+  {@render children({})}
+{/if}
