@@ -370,7 +370,13 @@ test.describe("a long list", () => {
     await popup.getByRole("tab", { name: "Home" }).click();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
 
-    await row(popup, "Home 2").getByLabel("Drag to reorder").click({ button: "right" });
+    const handle = row(popup, "Home 2").getByLabel("Drag to reorder");
+
+    // On a Mac, with Ctrl too.
+    await popup.evaluate(() => Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" }));
+    await handle.click({ modifiers: ["Control"] });
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
+    await handle.click({ button: "right" });
     await expect(popup.getByRole("menu")).toBeVisible();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
   });
@@ -533,10 +539,22 @@ test.describe("on a touch screen", () => {
     await expect(chip).toBeFocused();
     await expect(line.locator("[data-tooltip-trigger]")).toHaveCount(0);
 
+    // Cut off at the bottom but for its first pixels, it isn't scrolled to either.
     await popup.mouse.move(5, 5);
-    await line.hover();
+    await settled(popup);
+
+    const list = popup.locator(".overflow-y-auto", { has: line });
+    const { x, y, height } = (await list.boundingBox())!;
+    const bottom = y + height;
+
+    await list.evaluate((element, by) => element.scrollBy({ top: by, behavior: "instant" }), (await line.boundingBox())!.y - bottom + 8);
+
+    const scrolled = await list.evaluate(element => element.scrollTop);
+
+    await popup.mouse.move(x + 60, bottom - 4);
     await expect(line.locator("[data-tooltip-trigger]")).not.toHaveCount(0);
     await expect(chip).toBeFocused();
+    expect(await list.evaluate(element => element.scrollTop)).toBe(scrolled);
   });
 
   test("a tap makes room on the line for the buttons it shows", async ({ popup }) => {

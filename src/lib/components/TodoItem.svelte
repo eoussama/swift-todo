@@ -262,7 +262,7 @@
     await tick();
 
     if (focused?.isConnected === false) {
-      row?.querySelector<HTMLElement>(`[aria-label="${CSS.escape(focused.getAttribute("aria-label") ?? "")}"]`)?.focus();
+      row?.querySelector<HTMLElement>(`[aria-label="${CSS.escape(focused.getAttribute("aria-label") ?? "")}"]`)?.focus({ preventScroll: true });
     }
   }
 
@@ -280,6 +280,13 @@
     Object.defineProperty(element, "tabIndex", { get: () => -1, set: () => undefined });
 
     return dragHandle(element);
+  }
+
+  // A press for a drag, rather than for the menu: on a Mac, Ctrl+click is a right click.
+  function press(event: PointerEvent): void {
+    if (event.button === 0 && !(event.ctrlKey && navigator.userAgent.includes("Macintosh"))) {
+      ongrab(event.currentTarget as HTMLElement);
+    }
   }
 
   function oncontextmenu(event: MouseEvent): void {
@@ -963,7 +970,7 @@
         {#snippet children(tip)}
           <!-- Not a tab stop: the keyboard reorders with Alt+arrows. -->
           <span
-            {...mergeProps(tip, { tabindex: -1, onpointerdown: (event: PointerEvent) => event.button === 0 && ongrab(event.currentTarget as HTMLElement) })}
+            {...mergeProps(tip, { tabindex: -1, onpointerdown: press })}
             use:handle
             aria-label={i18n.t("item.drag")}
             class="flex h-7 w-6 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing"
