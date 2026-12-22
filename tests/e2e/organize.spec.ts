@@ -395,6 +395,32 @@ test.describe("the open tab", () => {
     await popup.getByRole("menuitem", { name: "Mark all as done" }).click();
     await expect(popup.getByRole("dialog").getByRole("heading", { name: "Mark all as done?" })).toBeVisible();
   });
+
+  test("closes its menu when another list opens, like a new one that was still being saved", async ({ popup }) => {
+    // Nothing is saved until the menu is open: a change goes to this device's storage first.
+    await popup.evaluate(() => {
+      const scope = globalThis as unknown as { chrome: { storage: { local: { set: (items: object) => Promise<void> } } }; release: () => void };
+      const { local } = scope.chrome.storage;
+      const set = local.set.bind(local);
+      const released = new Promise<void>(resolve => (scope.release = resolve));
+
+      local.set = async items => released.then(async () => set(items));
+    });
+
+    await popup.getByRole("button", { name: "New list" }).click();
+    await popup.keyboard.type("Work");
+    await popup.keyboard.press("Enter");
+    await popup.getByRole("tab", { name: "All" }).click();
+    await expect(popup.getByRole("menuitem", { name: "Mark all as done" })).toBeVisible();
+
+    await popup.evaluate(() => (globalThis as unknown as { release: () => void }).release());
+
+    const work = popup.getByRole("tab", { name: "Work" });
+
+    await expect(work).toHaveAttribute("aria-selected", "true");
+    await expect(popup.getByRole("menu")).toHaveCount(0);
+    await expect(work).toBeFocused();
+  });
 });
 
 test.describe("chips", () => {

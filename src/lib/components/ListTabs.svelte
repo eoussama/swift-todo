@@ -120,6 +120,13 @@
   ]);
   const openTab = $derived(tabs.find(tab => tab.id === active));
 
+  // The open tab's menu is about that tab: when another one opens some other way (a new list, once
+  // it's saved), it closes, rather than turn into that one's.
+  $effect(() => {
+    void active;
+    tabMenuOpen = false;
+  });
+
   let strip = $state<HTMLElement | null>(null);
   // A new list's name, still being typed when the popup closed, comes back.
   const kept = readDraft("new-list");
@@ -655,7 +662,7 @@
         customAnchor={tabMenuAnchor}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          tabMenuAnchor?.focus();
+          tabElement(active)?.focus();
         }}
         class="min-w-52"
       >
