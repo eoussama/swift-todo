@@ -16,12 +16,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Switching lists shows the list right away, however long it is, instead of a second later.
+- Switching lists shows the list right away, however long it is, instead of a second later. A long section unfolding, or a search being cleared, no longer holds the popup up either.
 - The open tab's menu closes when another list opens (a new one that was still being saved, say), instead of turning into that list's menu.
 
 ### Security
 
-- Updated css-what, parse5 and semver, used only to check the Firefox build, past their published advisories.
+- Updated css-what, domutils, parse5 and semver, used only to build and check the extension, past their published advisories.
 
 ## [2.1.3] - 2026-12-09
 

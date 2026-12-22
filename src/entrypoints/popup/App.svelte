@@ -578,7 +578,7 @@
       done={store.completed}
       total={store.visible.length}
       ready={store.ready}
-      scope="{store.activeFilter}#{store.tagFilter ?? ""}"
+      scope={store.scope}
       onsettings={() => {
         settingsOpen = true;
         settingsWanted = true;

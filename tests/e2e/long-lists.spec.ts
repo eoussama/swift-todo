@@ -1,19 +1,20 @@
-import { expect, listedTexts, row, test } from "./fixtures";
+import { generateNKeysBetween } from "fractional-indexing";
+
+import { expect, listedTexts, record, row, test } from "./fixtures";
 
 
 
 const COUNT = 60;
-const DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 // Two long lists, kept on the device: "Work 0" to "Work 59", and "Home 0" to "Home 59". The second of each is in
 // progress, so it comes last, in the section under To do.
 test.beforeEach(async ({ seed }) => {
-  const now = Date.now();
+  const positions = generateNKeysBetween(null, null, COUNT * 2);
   const local: Record<string, unknown> = {};
 
   for (const [i, name] of ["Work", "Home"].entries()) {
     for (let j = 0; j < COUNT; j++) {
-      local[`t:${name.toLowerCase()}${String(j).padStart(6, "0")}`] = { t: `${name} ${j}`, d: 0, p: `b${i}${DIGITS[j]}`, c: now, u: now, l: name.toLowerCase(), k: 1, ...(j === 1 ? { g: "doing" } : {}) };
+      local[`t:${name.toLowerCase()}${String(j).padStart(6, "0")}`] = record(`${name} ${j}`, positions[i * COUNT + j]!, { l: name.toLowerCase(), k: 1, ...(j === 1 ? { g: "doing" } : {}) });
     }
   }
 
@@ -79,13 +80,77 @@ test.describe("a long list", () => {
 
     expect(focused).toMatch(/^Work 1, not done, In progress,/);
   });
+
+  test("builds only what an arrow key needs while it fills in", async ({ popup }) => {
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+
+    const state = await popup.evaluate(async () => {
+      const tab = document.querySelector<HTMLElement>("#tab-home")!;
+
+      tab.click();
+
+      while (tab.getAttribute("aria-selected") !== "true") {
+        await Promise.resolve();
+      }
+
+      const top = document.querySelector<HTMLElement>("[data-todo-row]")!;
+
+      top.focus();
+      top.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+
+      return { focused: document.activeElement!.getAttribute("aria-label"), rows: document.querySelectorAll("[data-todo-row]").length };
+    });
+
+    expect(state.focused).toMatch(/^Home 2, /);
+    expect(state.rows).toBeLessThan(COUNT);
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+  });
+
+  test("fills in again as a section unfolds or a search is cleared", async ({ popup }) => {
+    const rows = popup.locator("[data-todo-row]");
+    const title = popup.getByRole("button", { name: /^To do/ });
+    // How many rows there are at once after something, before the next step.
+    const right = async (what: "unfold" | "clear") => popup.evaluate(async (action) => {
+      const before = document.querySelectorAll("[data-todo-row]").length;
+
+      if (action === "unfold") {
+        document.querySelector<HTMLElement>("[data-section=todo] [aria-expanded]")!.click();
+      }
+      else {
+        const input = document.querySelector<HTMLInputElement>("[role=searchbox], input[type=search]")!;
+
+        input.value = "";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+
+      while (document.querySelectorAll("[data-todo-row]").length === before) {
+        await Promise.resolve();
+      }
+
+      return document.querySelectorAll("[data-todo-row]").length;
+    }, what);
+
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await expect(rows).toHaveCount(COUNT);
+    await title.click();
+    await expect(rows).toHaveCount(1);
+    expect(await right("unfold")).toBeLessThan(COUNT);
+    await expect(rows).toHaveCount(COUNT);
+
+    await popup.getByRole("button", { name: "Search to-dos" }).click();
+    await popup.getByRole("searchbox", { name: "Search to-dos" }).fill("Work 59");
+    await expect(rows).toHaveCount(1);
+    expect(await right("clear")).toBeLessThan(COUNT);
+    await expect(rows).toHaveCount(COUNT);
+  });
 });
 
 test.describe("a row's menus and tooltips", () => {
   test("are built once it's pointed at or focused", async ({ popup }) => {
     const first = row(popup, "Work 0");
     const second = row(popup, "Work 2");
-    const tipped = "[data-slot=tooltip-trigger], [data-tooltip-trigger]";
+    const tipped = "[data-tooltip-trigger]";
 
     await expect(first.getByRole("button", { name: "More actions" })).toBeAttached();
     await expect(first.locator(tipped)).toHaveCount(0);

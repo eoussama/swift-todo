@@ -79,6 +79,8 @@ export class TodoStore {
 
   /** The filter in effect: the chosen one, or "all" when its list is gone or put away. */
   readonly activeFilter = $derived(resolveFilter(this.filter, this.lists));
+  /** Identifies what's shown: the list and the tag. */
+  readonly scope = $derived(`${this.activeFilter}#${this.tagFilter ?? ""}`);
   /** Every to-do but those put away with an archived list. */
   readonly active = $derived(activeTodos(this.todos, this.lists));
   /** The lists a to-do can be moved to: all but archived ones. */

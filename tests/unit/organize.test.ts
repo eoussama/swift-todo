@@ -132,10 +132,12 @@ describe("store filters", () => {
 
     await store.start();
     expect(store.activeFilter).toBe("work01");
+    expect(store.scope).toBe("work01#");
     expect(store.visible.map(t => t.text)).toEqual(["Work #x", "Work #y"]);
     expect(store.remaining).toBe(2);
 
     store.setTagFilter("x");
+    expect(store.scope).toBe("work01#x");
     expect(store.visible.map(t => t.text)).toEqual(["Work #x"]);
 
     await store.setFilter("all");

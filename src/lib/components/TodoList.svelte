@@ -125,11 +125,11 @@
   const FIRST_ROWS = 12;
   const MORE_ROWS = 12;
   const BREATH_MS = 16;
-  const scope = $derived(`${store.activeFilter}#${store.tagFilter ?? ""}`);
+  // How many rows may be built, filled in the sections' order.
   let built = $state.raw({ scope: "", rows: FIRST_ROWS });
-  const rows = $derived(built.scope === scope ? built.rows : FIRST_ROWS);
-  const whole = $derived(rows === Infinity);
-  // The rows built so far, filled in the sections' order.
+  const rows = $derived(built.scope === store.scope ? built.rows : FIRST_ROWS);
+  const total = $derived(unfolded.todo.length + unfolded.doing.length + unfolded.done.length);
+  const whole = $derived(rows >= total);
   const open = $derived.by(() => {
     if (whole) {
       return unfolded;
@@ -147,42 +147,33 @@
   });
 
   $effect(() => {
-    if (whole || !store.loaded) {
+    if (!store.loaded) {
       return;
     }
 
-    const now = scope;
-    const total = unfolded.todo.length + unfolded.doing.length + unfolded.done.length;
-
-    // All there: whatever is added to it from here on shows right away.
-    if (rows >= total) {
-      built = { scope: now, rows: Infinity };
+    // All there: whatever is added from here on shows right away. What a search finds leaves room for one more
+    // step, so that the list fills in again once it's cleared.
+    if (whole) {
+      built = { scope: store.scope, rows: store.searched ? total + MORE_ROWS : Infinity };
 
       return;
     }
 
-    const next = rows + MORE_ROWS;
-    const timer = setTimeout(() => (built = { scope: now, rows: next }), BREATH_MS);
+    const next = { scope: store.scope, rows: rows + MORE_ROWS };
+    const timer = setTimeout(() => (built = next), BREATH_MS);
 
     return () => clearTimeout(timer);
   });
 
   // Another list opens at its top.
   $effect(() => {
-    void scope;
+    void store.scope;
     container?.scrollTo({ top: 0, behavior: "instant" });
   });
 
-  // Builds what's left at once, to move to a row that may not be there yet.
-  function finish(): void {
-    if (!whole) {
-      built = { scope, rows: Infinity };
-      flushSync();
-    }
-  }
   // The rows on show: none while a section is dragged.
-  const shown = $derived(folding ? { todo: [], doing: [], done: [] } : open);
-  // Every row on show, in order; the keyboard moves through them all.
+  const shown = $derived(folding ? { todo: [], doing: [], done: [] } : unfolded);
+  // Every row on show, in order, built yet or not; the keyboard moves through them all.
   const visible = $derived(order.flatMap(section => shown[section]));
   // Where each section's rows start among them.
   const offsets = $derived.by(() => {
@@ -211,18 +202,38 @@
     }
   });
 
+  // A section that unfolds fills in as another list does, after the rows before it.
+  function unfold(section: TStatus): void {
+    built = { scope: store.scope, rows: Math.min(rows, offsets[section]) + MORE_ROWS };
+  }
+
   function toggleCollapsed(): void {
     collapsed = !collapsed;
+
+    if (!collapsed) {
+      unfold("done");
+    }
+
     saveFold(localStorage, "done", collapsed);
   }
 
   function toggleTodo(): void {
     todoFolded = !todoFolded;
+
+    if (!todoFolded) {
+      unfold("todo");
+    }
+
     saveFold(localStorage, "todo", todoFolded);
   }
 
   function toggleDoing(): void {
     doingFolded = !doingFolded;
+
+    if (!doingFolded) {
+      unfold("doing");
+    }
+
     saveFold(localStorage, "doing", doingFolded);
   }
 
@@ -264,15 +275,16 @@
    * @param id The to-do's ID.
    */
   export function reveal(id: string): void {
-    finish();
-
-    const element = container?.querySelector(`[data-todo-id="${CSS.escape(id)}"]`);
-
-    element?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "instant" : "smooth" });
+    rowAt(visible.findIndex(item => item.id === id))?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "instant" : "smooth" });
   }
 
-  // Rows in DOM order, which matches `visible` once rendered.
+  // Rows in DOM order, which matches `visible` once rendered. One that isn't built yet is built now, with all the others.
   function rowAt(index: number): HTMLElement | undefined {
+    if (index >= rows) {
+      built = { scope: store.scope, rows: Infinity };
+      flushSync();
+    }
+
     return container?.querySelectorAll<HTMLElement>("[data-todo-row]")[index];
   }
 
@@ -288,8 +300,6 @@
   }
 
   function focusTodo(id: string): void {
-    finish();
-
     const index = visible.findIndex(item => item.id === id);
 
     if (index !== -1) {
@@ -304,7 +314,6 @@
       return;
     }
 
-    finish();
     focusRow({ previous: index - 1, next: index + 1, first: 0, last: visible.length - 1 }[target]);
   }
 
@@ -732,7 +741,8 @@
         aria-label={label}
         hidden={folding}
         use:dragHandleZone={{
-          items: open[name],
+          // Only once it can be dragged, or each step would set every row up again.
+          items: whole ? open[name] : [],
           type: name,
           flipDurationMs: FLIP_MS,
           zoneTabIndex: -1,
@@ -759,7 +769,7 @@
       {todo}
       {syncAvailable}
       {draggable}
-      tabindex={index === Math.min(active, visible.length - 1) ? 0 : -1}
+      tabindex={index === Math.min(active, rows - 1, visible.length - 1) ? 0 : -1}
       onfocus={() => (active = index)}
       ontoggle={() => void toggle(todo, index)}
       onsave={text => void store.update(todo.id, { text })}

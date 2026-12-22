@@ -155,6 +155,20 @@ export async function settled(page: Page): Promise<void> {
 }
 
 /**
+ * A to-do as storage keeps it, to seed.
+ *
+ * @param text Its text.
+ * @param position Its place among the others.
+ * @param extra Its other fields, or another value for these.
+ * @returns The record, for a `t:<id>` key.
+ */
+export function record(text: string, position: string, extra: object = {}): object {
+  const now = Date.now();
+
+  return { t: text, d: 0, p: position, c: now, u: now, ...extra };
+}
+
+/**
  * Creates lists from the tabs' "New list" button.
  *
  * A list opens once it's saved. Until then the tab before it is still the open one: a to-do added

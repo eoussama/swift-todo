@@ -163,24 +163,18 @@
   // Whether they show is left to CSS (hover, keyboard focus), as it is for the buttons themselves:
   // the pointer's own enter and leave events go missing when what was under it is taken away (the
   // text, as editing starts), which would leave the room kept, and the arrow off the line's end.
-  let actions = $state<HTMLElement | null>(null);
   let actionsWidth = $state(0);
   const LINE_END = 12;
   const actionsRoom = $derived(Math.max(LINE_END, actionsWidth - 12));
 
-  $effect(() => {
-    const element = actions;
-
-    if (element === null || !reached) {
-      return;
-    }
-
+  // Not `bind:offsetWidth`: that measures every row as it's built, even one never pointed at.
+  function measureActions(element: HTMLElement): () => void {
     const observer = new ResizeObserver(() => (actionsWidth = element.offsetWidth));
 
     observer.observe(element);
 
     return () => observer.disconnect();
-  });
+  }
 
   // Cut short to one line, the text gets a chevron chip that opens it up in place, and folds it back.
   let textEl = $state<HTMLElement | null>(null);
@@ -828,7 +822,7 @@
   <!-- Actions float over the end of the row on hover or focus, instead of taking room from the text. -->
   <div
     data-row-actions
-    bind:this={actions}
+    {@attach reached && measureActions}
     class={[
       // Only the buttons take clicks; the fade in front of them lets them through to the text and tags.
       "pointer-events-none absolute top-[8px] right-1 flex items-center gap-px rounded-r-md pl-5 opacity-0 transition-opacity [&>*]:pointer-events-auto",
@@ -838,9 +832,9 @@
       editing && "hidden",
     ]}
   >
-    <!-- Show, View and Edit only once the pointer nears the row's end, where they are; erasing is in the menu. -->
-    <div class={["items-center gap-px", nearEnd || menuOpen ? "flex" : "hidden group-focus-visible/row:flex"]} data-near-actions>
-      {#if reached}
+    {#if reached}
+      <!-- Show, View and Edit only once the pointer nears the row's end, where they are; erasing is in the menu. -->
+      <div class={["items-center gap-px", nearEnd || menuOpen ? "flex" : "hidden group-focus-visible/row:flex"]} data-near-actions>
         {#if todo.hidden}
           <Button
             variant="ghost"
@@ -875,18 +869,14 @@
         >
           <PencilIcon />
         </Button>
-      {/if}
-    </div>
+      </div>
 
-    {#if reached}
       <DropdownMenu.Root bind:open={statusMenuOpen}>
         <DropdownMenu.Content customAnchor={statusAnchor} align="start" class="min-w-40">
           <StatusItems {status} {stage} {stages} {onstatus} />
         </DropdownMenu.Content>
       </DropdownMenu.Root>
-    {/if}
 
-    {#if reached}
       <RowMenu
         {todo}
         {status}
