@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { addTodos, choose, expect, listedTexts, row, test } from "./fixtures";
+import { addTodos, choose, expect, holdSaves, listedTexts, row, test } from "./fixtures";
 
 
 
@@ -90,6 +90,29 @@ test.describe("statuses", () => {
     await expect(row(reopened, "Write notes").locator("[data-chip=status]")).toBeVisible();
     await reopened.keyboard.press("i");
     await expect(row(reopened, "Write notes").locator("[data-chip=status]")).toHaveCount(0);
+  });
+
+  test("leaves the focus alone as a status is saved while a section is dragged", async ({ popup }) => {
+    await addTodos(popup, "Write notes", "Fix the bug", "Pay rent");
+    await row(popup, "Fix the bug").focus();
+    await popup.keyboard.press("i");
+    await expect(header(popup, /^In progress/)).toBeVisible();
+
+    const save = await holdSaves(popup);
+
+    await row(popup, "Write notes").focus();
+    await popup.keyboard.press("i");
+
+    const doing = (await header(popup, /^In progress/).boundingBox())!;
+
+    await popup.mouse.move(doing.x + 80, doing.y + doing.height / 2);
+    await popup.mouse.down();
+    await popup.mouse.move(doing.x + 80, doing.y + doing.height / 2 - 12, { steps: 4 });
+    await expect(popup.locator("[data-todo-row]:visible")).toHaveCount(0);
+    await save();
+    await expect(popup.locator("[data-section=doing] [data-todo-row]")).toHaveCount(2);
+    await expect(popup.getByLabel("New to-do")).not.toBeFocused();
+    await popup.mouse.up();
   });
 
   test("drags a section by its title into another order, all of them folded meanwhile, or moves it with Alt+arrows, kept", async ({ popup, openPopup }) => {

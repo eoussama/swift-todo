@@ -140,6 +140,8 @@
   let built = $state.raw<{ scope: string; ids: ReadonlySet<string> }>({ scope: "", ids: new Set() });
   // The row with the focus, or its menu open, or being edited.
   const rowInUse = (): HTMLElement | null => container?.querySelector<HTMLElement>("[data-todo-id]:is(:focus-within, [data-menu-target])") ?? null;
+  // The to-do in use, or the one a dialog gives the focus back to.
+  const inUse = (): string | undefined => rowInUse()?.dataset.todoId ?? readTodoDraft("dialog")?.id;
   const open = $derived.by(() => {
     // The drag library needs all of its section's rows, from the press on a handle on.
     if (grabbed || dragging !== null) {
@@ -150,11 +152,10 @@
     const part: Record<TStatus, Array<TItem>> = { todo: [], doing: [], done: [] };
     let left = STEP_ROWS;
 
-    // A row in use that this one has too stays, as does the one a dialog gives the focus back to, and an edit left
-    // open when the popup closed opens again with its row: they come with all those above them, which would push them
-    // out of view later.
+    // A to-do in use that this one has too stays, and an edit left open when the popup closed opens again with its row:
+    // they come with all those above them, which would push them out of view later.
     if (there === null) {
-      left = Math.max(left, ...[rowInUse()?.dataset.todoId, readTodoDraft("dialog")?.id, readTodoDraft("row")?.id].map(id => 1 + placeOf(id)));
+      left = Math.max(left, ...[inUse(), readTodoDraft("row")?.id].map(id => 1 + placeOf(id)));
     }
 
     for (const section of order) {
@@ -209,16 +210,16 @@
     container?.scrollBy({ top: handle.getBoundingClientRect().top - top, behavior: "instant" });
   }
 
-  // Another list (or tag) opens at its top, unless a row in use is further down.
+  // Another list (or tag) opens at its top, unless a to-do in use is further down.
   $effect(() => {
     void store.scope;
 
     untrack(() => {
-      const row = rowInUse();
+      const id = inUse();
 
-      active = Math.max(0, placeOf(row?.dataset.todoId));
+      active = Math.max(0, placeOf(id));
       container?.scrollTo({ top: 0, behavior: "instant" });
-      row?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      rowOf(id)?.scrollIntoView({ block: "nearest", behavior: "instant" });
     });
   });
 
@@ -294,8 +295,8 @@
   }
 
   // The row of a to-do, built now if it wasn't yet; none if the list doesn't show it.
-  function rowOf(id: string): HTMLElement | null {
-    const find = (): HTMLElement | null => container?.querySelector<HTMLElement>(`[data-todo-id="${CSS.escape(id)}"]`) ?? null;
+  function rowOf(id: string | undefined): HTMLElement | null {
+    const find = (): HTMLElement | null => container?.querySelector<HTMLElement>(`[data-todo-id="${CSS.escape(id ?? "")}"]`) ?? null;
 
     if (placeOf(id) !== -1 && find() === null) {
       finish();
@@ -305,6 +306,11 @@
   }
 
   function focusRow(index: number): void {
+    // Not while a section is dragged, its rows hidden.
+    if (folding) {
+      return;
+    }
+
     if (visible.length === 0) {
       onexitup();
 

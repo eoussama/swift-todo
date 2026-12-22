@@ -269,6 +269,7 @@ test.describe("a long list", () => {
     await popup.keyboard.press("Escape");
     await expect(popup.getByRole("dialog")).toHaveCount(0);
     await expect(row(popup, "Home 40")).toBeFocused();
+    await expect(row(popup, "Home 40")).toBeInViewport();
   });
 
   test("drags a row with others still to come above it, from where it is", async ({ popup }) => {
