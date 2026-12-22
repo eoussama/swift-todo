@@ -146,7 +146,8 @@
       return unfolded;
     }
 
-    const there = built.scope === store.scope ? built.ids : null;
+    // None there yet, as another list opens or a search finds others: the first ones come right away.
+    const there = built.scope === store.scope && visible.some(({ id }) => built.ids.has(id)) ? built.ids : null;
     const part: Record<TStatus, Array<TItem>> = { todo: [], doing: [], done: [] };
     // To-dos that come in between two steps wait for the next one too.
     let left = built.step === step ? 0 : STEP_ROWS;

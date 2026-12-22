@@ -416,6 +416,17 @@ test.describe("a long list", () => {
     await expect(row(popup, "Home 24")).toBeFocused();
   });
 
+  test("shows what a search finds at once, the rest still filling in", async ({ popup }) => {
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    await popup.getByRole("button", { name: "Search to-dos" }).click();
+    await hold(popup);
+    await popup.getByRole("tab", { name: "Home" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(12);
+    await popup.getByRole("searchbox", { name: "Search to-dos" }).fill("Home 50");
+    await expect(row(popup, "Home 50")).toBeVisible();
+  });
+
   test("lets Tab into the to-dos while they still fill in, wherever it was before", async ({ popup }) => {
     await popup.getByRole("tab", { name: "Work" }).click();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
