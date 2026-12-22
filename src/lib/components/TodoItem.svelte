@@ -576,10 +576,11 @@
   }}
   {oncontextmenu}
   onpaste={(event: ClipboardEvent) => {
-    // Ctrl+V on the row attaches what's copied, when that's files (a screenshot, say).
+    // Ctrl+V on the row, or in its editor, attaches what's copied, when that's files (a screenshot,
+    // say). Text pastes in the editor as text.
     const files = filesToAttach(event.clipboardData);
 
-    if (event.target === row && files.length > 0) {
+    if (files.length > 0) {
       event.preventDefault();
       void attachFiles(todo.id, files);
     }

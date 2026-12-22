@@ -153,6 +153,25 @@ test.describe("attachments", () => {
     await expect(target.locator("[data-chip=files]")).toHaveCount(0);
   });
 
+  test("attaches files pasted while a to-do is edited in place, and leaves the edit open", async ({ popup }) => {
+    await addTodos(popup, "Fix the login bug");
+    await popup.getByText("Fix the login bug").click();
+
+    const editor = popup.getByLabel("Edit to-do");
+
+    await expect(editor).toBeFocused();
+    await popup.keyboard.type(" on phones");
+    expect(await paste(editor, [SCREENSHOT, { name: "steps.txt", type: "text/plain" }])).toBe(true);
+    await expect(popup.getByText("Attached 2 files")).toBeVisible();
+    // Text still pastes as text, even with a picture of it alongside.
+    expect(await paste(editor, [SCREENSHOT], "1\t2")).toBe(false);
+
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveValue("Fix the login bug on phones");
+    await popup.keyboard.press("Enter");
+    await expect(row(popup, "Fix the login bug on phones").locator("[data-chip=files]")).toHaveText("2");
+  });
+
   test("holds files pasted in the input until the to-do is added, also from its full form", async ({ popup }) => {
     const input = popup.getByLabel("New to-do");
     const pending = popup.locator("[data-pending-files]");
