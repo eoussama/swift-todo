@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: November 27, 2026_
+_Last updated: December 22, 2026_
 
 Swift TODO does not collect, send or sell any data. It has no servers, no analytics and no accounts.
 
