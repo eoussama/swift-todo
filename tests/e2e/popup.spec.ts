@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { addTodos, expect, listedTexts, row, rowAction, settled, test } from "./fixtures";
+import { addLists, addTodos, expect, listedTexts, row, rowAction, settled, test } from "./fixtures";
 
 
 
@@ -165,9 +165,7 @@ test.describe("everyday use", () => {
     };
 
     // Added to a new list, with the pointer resting where the row shows up.
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Fresh");
-    await popup.keyboard.press("Enter");
+    await addLists(popup, "Fresh");
 
     const sheet = (await popup.locator("#todo-sheet").boundingBox())!;
 

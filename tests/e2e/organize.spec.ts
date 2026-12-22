@@ -1,4 +1,4 @@
-import { addTodos, expect, listedTexts, row, rowAction, test } from "./fixtures";
+import { addLists, addTodos, expect, listedTexts, row, rowAction, test } from "./fixtures";
 
 
 
@@ -37,9 +37,7 @@ test.describe("lists", () => {
   });
 
   test("moves a to-do to another list from its menu", async ({ popup }) => {
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Home");
-    await popup.keyboard.press("Enter");
+    await addLists(popup, "Home");
     await popup.getByRole("tab", { name: "Inbox" }).click();
     await addTodos(popup, "Water the plants");
 
@@ -67,11 +65,7 @@ test.describe("lists", () => {
   });
 
   test("keeps a list name being typed when lists change elsewhere", async ({ popup, worker, storage }) => {
-    for (const name of ["Home", "Work"]) {
-      await popup.getByRole("button", { name: "New list" }).click();
-      await popup.keyboard.type(name);
-      await popup.keyboard.press("Enter");
-    }
+    await addLists(popup, "Home", "Work");
 
     await popup.getByRole("button", { name: "Settings" }).click();
 
@@ -93,11 +87,7 @@ test.describe("lists", () => {
   });
 
   test("manages lists in settings", async ({ popup }) => {
-    for (const name of ["Work", "Home"]) {
-      await popup.getByRole("button", { name: "New list" }).click();
-      await popup.keyboard.type(name);
-      await popup.keyboard.press("Enter");
-    }
+    await addLists(popup, "Work", "Home");
 
     await addTodos(popup, "Fix the sink");
     await popup.getByRole("button", { name: "Settings" }).click();
@@ -335,9 +325,7 @@ test.describe("row menu", () => {
 
 test.describe("list tab menus", () => {
   test("mutes tabs with nothing left to do, and checks off, erases or deletes from a right-click, after asking", async ({ popup }) => {
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Groceries");
-    await popup.keyboard.press("Enter");
+    await addLists(popup, "Groceries");
     await addTodos(popup, "Milk", "Eggs");
 
     const tab = popup.getByRole("tab", { name: "Groceries" });
@@ -388,9 +376,7 @@ test.describe("list tab menus", () => {
 
 test.describe("the open tab", () => {
   test("opens the same menu when clicked again, or with Enter, and gives the focus back", async ({ popup }) => {
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Groceries");
-    await popup.keyboard.press("Enter");
+    await addLists(popup, "Groceries");
     await addTodos(popup, "Milk");
 
     const tab = popup.getByRole("tab", { name: "Groceries" });
@@ -588,11 +574,7 @@ test.describe("sorting", () => {
 
 test.describe("lists put away", () => {
   test("hides a list's tab, keeping its to-dos in All, or archives it, to-dos and all, and brings them back", async ({ popup }) => {
-    for (const name of ["Work", "Home"]) {
-      await popup.getByRole("button", { name: "New list" }).click();
-      await popup.keyboard.type(name);
-      await popup.keyboard.press("Enter");
-    }
+    await addLists(popup, "Work", "Home");
 
     await addTodos(popup, "Mow the lawn");
     await popup.getByRole("tab", { name: "Work" }).click();
@@ -643,9 +625,7 @@ test.describe("lists put away", () => {
   });
 
   test("keeps a list on this device after asking, new to-dos too, and syncs it again", async ({ popup }) => {
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Private");
-    await popup.keyboard.press("Enter");
+    await addLists(popup, "Private");
     await addTodos(popup, "Diary");
 
     const tab = popup.getByRole("tab", { name: /Private/ });
@@ -671,11 +651,7 @@ test.describe("lists put away", () => {
 
 test.describe("moving tabs", () => {
   test("drags a list's tab into place, or moves it with Alt+arrows, and All, Today and the Inbox stay first", async ({ popup, openPopup }) => {
-    for (const name of ["One", "Two", "Three"]) {
-      await popup.getByRole("button", { name: "New list" }).click();
-      await popup.keyboard.type(name);
-      await popup.keyboard.press("Enter");
-    }
+    await addLists(popup, "One", "Two", "Three");
 
     const names = async (page = popup): Promise<Array<string>> => (await page.getByRole("tab").allTextContents()).map(text => text.trim());
 

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 
-import { addTodos, choose, expect, hoverEnd, pickDate, row, rowAction, settled, test, typeTime } from "./fixtures";
+import { addLists, addTodos, choose, expect, hoverEnd, pickDate, row, rowAction, settled, test, typeTime } from "./fixtures";
 
 
 
@@ -79,9 +79,7 @@ test.describe("view in full", () => {
     // A long walk through every field.
     test.slow();
 
-    await popup.getByRole("button", { name: "New list" }).click();
-    await popup.keyboard.type("Work");
-    await popup.keyboard.press("Enter");
+    await addLists(popup, "Work");
     await popup.getByRole("tab", { name: "All" }).click();
 
     const input = popup.getByLabel("New to-do");

@@ -155,6 +155,25 @@ export async function settled(page: Page): Promise<void> {
 }
 
 /**
+ * Creates lists from the tabs' "New list" button.
+ *
+ * A list opens once it's saved. Until then the tab before it is still the open one: a to-do added
+ * goes there, and a click on that tab opens its menu. So each is waited for.
+ *
+ * @param page The popup.
+ * @param names The lists' names, in order.
+ * @returns Once the last one is open.
+ */
+export async function addLists(page: Page, ...names: Array<string>): Promise<void> {
+  for (const name of names) {
+    await page.getByRole("button", { name: "New list" }).click();
+    await page.keyboard.type(name);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("tab", { name, exact: true })).toHaveAttribute("aria-selected", "true");
+  }
+}
+
+/**
  * Adds to-dos through the input.
  *
  * @param page The popup.
@@ -191,6 +210,9 @@ export function row(page: Page, text: string) {
  * @returns Once there.
  */
 export async function hoverEnd(target: ReturnType<typeof row>): Promise<void> {
+  // While a menu closes, the page takes no pointer events, and a single move would be lost: hovering waits for it.
+  await target.hover();
+
   const box = (await target.boundingBox())!;
 
   await target.page().mouse.move(box.x + box.width - 60, box.y + 20);

@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { Buffer } from "node:buffer";
 import { readFile } from "node:fs/promises";
 
-import { addTodos, expect, listedTexts, test } from "./fixtures";
+import { addLists, addTodos, expect, listedTexts, test } from "./fixtures";
 
 
 
@@ -82,11 +82,7 @@ test.describe("your data", () => {
     test.slow();
 
     // A list, sorted its own way, and a hidden one.
-    for (const name of ["Work", "Home"]) {
-      await popup.getByRole("button", { name: "New list" }).click();
-      await popup.keyboard.type(name);
-      await popup.keyboard.press("Enter");
-    }
+    await addLists(popup, "Work", "Home");
 
     await addTodos(popup, "Fix the roof", "Paint the door", "Old idea");
     await popup.getByRole("tab", { name: /Home/ }).click({ button: "right" });
@@ -130,6 +126,8 @@ test.describe("your data", () => {
       localStorage.clear();
       await new Promise(resolve => Object.assign(indexedDB.deleteDatabase("swift-todo-files"), { onsuccess: resolve, onblocked: resolve }));
     });
+    // It writes the storage version shortly after opening; closed sooner, that waits for the next popup.
+    await expect.poll(async () => (await storage("sync")).meta).toBeDefined();
     await fresh.close();
     // Nothing left but the storage version a new profile writes.
     expect(Object.keys(await storage("sync"))).toEqual(["meta"]);

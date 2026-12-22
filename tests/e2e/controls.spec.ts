@@ -2,7 +2,7 @@ import type { Locator } from "@playwright/test";
 
 import AxeBuilder from "@axe-core/playwright";
 
-import { addTodos, expect, row, rowAction, settled, test, typeTime } from "./fixtures";
+import { addLists, addTodos, expect, row, rowAction, settled, test, typeTime } from "./fixtures";
 
 
 
@@ -189,11 +189,7 @@ test.describe("row menus", () => {
 
 test.describe("menus from the pointer", () => {
   test("keep a menu whole in the popup, and light up what it's for", async ({ popup }) => {
-    for (const name of ["Work", "Home", "Portfolio", "Swift TODO"]) {
-      await popup.getByRole("button", { name: "New list" }).click();
-      await popup.keyboard.type(name);
-      await popup.keyboard.press("Enter");
-    }
+    await addLists(popup, "Work", "Home", "Portfolio", "Swift TODO");
 
     await addTodos(popup, "Install from the store");
 

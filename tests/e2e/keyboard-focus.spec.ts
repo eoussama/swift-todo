@@ -1,4 +1,4 @@
-import { addTodos, expect, row, rowAction, test } from "./fixtures";
+import { addLists, addTodos, expect, row, rowAction, test } from "./fixtures";
 
 
 
@@ -45,11 +45,7 @@ test.describe("focus after an action", () => {
   });
 
   test("moving and deleting lists in settings, and a refused rename", async ({ popup }) => {
-    for (const name of ["One", "Two", "Three"]) {
-      await popup.getByRole("button", { name: "New list" }).click();
-      await popup.keyboard.type(name);
-      await popup.keyboard.press("Enter");
-    }
+    await addLists(popup, "One", "Two", "Three");
 
     await popup.getByRole("button", { name: "Settings" }).click();
 
