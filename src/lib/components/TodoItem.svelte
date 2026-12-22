@@ -92,8 +92,8 @@
     ontag: (tag: string) => void;
     /** Moves it one place up or down; left out in a sorted list, where the sort decides. */
     onmove?: (delta: -1 | 1) => void;
-    /** Its drag handle is pressed. */
-    ongrab: () => void;
+    /** Its drag handle is pressed, for a drag. */
+    ongrab: (handle: HTMLElement) => void;
     onnavigate: (target: "previous" | "next" | "first" | "last") => void;
     /** The stages of one's own there are. */
     stages: ReadonlyArray<TStage>;
@@ -228,7 +228,7 @@
     }
   });
 
-  // The list finds rows through `data-todo-row`; element bindings go stale when the keyed list reorders.
+  // The list finds rows through `data-todo-id`; element bindings go stale when the keyed list reorders.
   let row = $state<HTMLElement | null>(null);
 
   let editing = $state(false);
@@ -250,10 +250,25 @@
     menuOpen = true;
   }
 
-  async function openStatus(): Promise<void> {
-    // Tapped, the chip is replaced by the one with a tooltip: the menu opens at that one.
+  // The buttons with a tooltip are new ones, which take the focus over from those they replace.
+  async function reach(): Promise<void> {
+    if (reached) {
+      return;
+    }
+
+    const focused = row?.querySelector(":focus");
+
     reached = true;
     await tick();
+
+    if (focused?.isConnected === false) {
+      row?.querySelector<HTMLElement>(`[aria-label="${CSS.escape(focused.getAttribute("aria-label") ?? "")}"]`)?.focus();
+    }
+  }
+
+  async function openStatus(): Promise<void> {
+    // Tapped, the chip is replaced by the one with a tooltip: the menu opens at that one.
+    await reach();
     statusAnchor = row?.querySelector<HTMLElement>("[data-chip=status]") ?? null;
     // Where the focus goes back to once it closes.
     statusAnchor?.focus();
@@ -294,7 +309,7 @@
       return;
     }
 
-    reached = true;
+    void reach();
 
     // They show near the row's end; once shown, they stay until the pointer heads back left past
     // the arrow before them (or past them, without one), so it can reach the arrow without a chase.
@@ -948,7 +963,7 @@
         {#snippet children(tip)}
           <!-- Not a tab stop: the keyboard reorders with Alt+arrows. -->
           <span
-            {...mergeProps(tip, { tabindex: -1, onpointerdown: ongrab })}
+            {...mergeProps(tip, { tabindex: -1, onpointerdown: (event: PointerEvent) => event.button === 0 && ongrab(event.currentTarget as HTMLElement) })}
             use:handle
             aria-label={i18n.t("item.drag")}
             class="flex h-7 w-6 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing"

@@ -8,9 +8,6 @@ import { dragRow, expect, listedTexts, record, row, settled, test } from "./fixt
 
 const COUNT = 60;
 
-// The extension API, inside `worker.evaluate` callbacks.
-type TChrome = { chrome: { storage: { sync: { set: (items: object) => Promise<void> } } } };
-
 /**
  * Holds a list at its first rows: the next steps don't come until let go.
  *
@@ -33,6 +30,38 @@ async function hold(page: Page): Promise<() => Promise<void>> {
   });
 
   return async () => page.evaluate(() => (globalThis as unknown as { letGo: () => void }).letGo());
+}
+
+/**
+ * Opens a list from its tab, and maybe presses a key on its first row, all within the moment it opens.
+ *
+ * @param page The popup.
+ * @param list The list.
+ * @param key The key.
+ * @returns The names of the row with the focus, and of all those there are by then.
+ */
+async function openAtOnce(page: Page, list: "work" | "home", key?: string): Promise<{ focused: string | null; rows: Array<string> }> {
+  return page.evaluate(async ([id, pressed]) => {
+    const tab = document.querySelector<HTMLElement>(`#tab-${id}`)!;
+
+    tab.click();
+
+    while (tab.getAttribute("aria-selected") !== "true") {
+      await Promise.resolve();
+    }
+
+    if (pressed !== undefined) {
+      const top = document.querySelector<HTMLElement>("[data-todo-row]")!;
+
+      top.focus();
+      top.dispatchEvent(new KeyboardEvent("keydown", { key: pressed, bubbles: true, cancelable: true }));
+    }
+
+    return {
+      focused: document.activeElement!.getAttribute("aria-label"),
+      rows: [...document.querySelectorAll("[data-todo-row]")].map(element => element.getAttribute("aria-label")!),
+    };
+  }, [list, key] as const);
 }
 
 // Two long lists, kept on the device: "Work 0" to "Work 59", and "Home 0" to "Home 59". The second of each is in
@@ -58,21 +87,11 @@ test.describe("a long list", () => {
     await expect(rows).toHaveCount(COUNT);
 
     // As the tab lights up, only what fills the popup is there.
-    const first = await popup.evaluate(async () => {
-      const tab = document.querySelector<HTMLElement>("#tab-home")!;
-
-      tab.click();
-
-      while (tab.getAttribute("aria-selected") !== "true") {
-        await Promise.resolve();
-      }
-
-      return [...document.querySelectorAll("[data-todo-row]")].map(element => element.getAttribute("aria-label")!.split(",")[0]);
-    });
+    const { rows: first } = await openAtOnce(popup, "home");
 
     expect(first.length).toBeGreaterThanOrEqual(10);
     expect(first.length).toBeLessThan(COUNT);
-    expect(first.every(text => text!.startsWith("Home "))).toBe(true);
+    expect(first.every(label => label.startsWith("Home "))).toBe(true);
 
     await expect(rows).toHaveCount(COUNT);
 
@@ -90,22 +109,7 @@ test.describe("a long list", () => {
     await expect(row(popup, "Home 0")).toBeInViewport();
 
     // Straight from the tab to the list's end, within the same moment.
-    const focused = await popup.evaluate(async () => {
-      const tab = document.querySelector<HTMLElement>("#tab-work")!;
-
-      tab.click();
-
-      while (tab.getAttribute("aria-selected") !== "true") {
-        await Promise.resolve();
-      }
-
-      const top = document.querySelector<HTMLElement>("[data-todo-row]")!;
-
-      top.focus();
-      top.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
-
-      return document.activeElement!.getAttribute("aria-label");
-    });
+    const { focused } = await openAtOnce(popup, "work", "End");
 
     expect(focused).toMatch(/^Work 1, not done, In progress,/);
   });
@@ -114,25 +118,10 @@ test.describe("a long list", () => {
     await popup.getByRole("tab", { name: "Work" }).click();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
 
-    const state = await popup.evaluate(async () => {
-      const tab = document.querySelector<HTMLElement>("#tab-home")!;
-
-      tab.click();
-
-      while (tab.getAttribute("aria-selected") !== "true") {
-        await Promise.resolve();
-      }
-
-      const top = document.querySelector<HTMLElement>("[data-todo-row]")!;
-
-      top.focus();
-      top.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
-
-      return { focused: document.activeElement!.getAttribute("aria-label"), rows: document.querySelectorAll("[data-todo-row]").length };
-    });
+    const state = await openAtOnce(popup, "home", "ArrowDown");
 
     expect(state.focused).toMatch(/^Home 2, /);
-    expect(state.rows).toBeLessThan(COUNT);
+    expect(state.rows.length).toBeLessThan(COUNT);
     await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
   });
 
@@ -219,13 +208,13 @@ test.describe("a long list", () => {
     expect(await next.locator("[data-todo-row]").count()).toBe(50);
   });
 
-  test("keeps an edit going when its list goes away elsewhere, and All opens instead", async ({ popup, worker }) => {
+  test("keeps an edit going when its list goes away elsewhere, and All opens instead", async ({ popup, seed }) => {
     await popup.getByRole("tab", { name: "Home" }).click();
     await row(popup, "Home 50").getByText("Home 50").click();
     await popup.getByLabel("Edit to-do").pressSequentially(" and");
     await hold(popup);
 
-    await worker.evaluate(async () => (globalThis as unknown as TChrome).chrome.storage.sync.set({ lists: [{ i: "work", n: "Work" }] }));
+    await seed({ sync: { lists: [{ i: "work", n: "Work" }] } });
     await expect(popup.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
     await expect(row(popup, "Work 0")).toBeAttached();
     await expect(popup.getByLabel("Edit to-do")).toBeFocused();
@@ -234,14 +223,14 @@ test.describe("a long list", () => {
     await expect(popup.getByLabel("Edit to-do")).toHaveValue("Home 50 and more");
   });
 
-  test("keeps the focus on a to-do, in view, when another list with it opens", async ({ popup, worker }) => {
+  test("keeps the focus on a to-do, in view, when another list with it opens", async ({ popup, seed }) => {
     await popup.getByRole("tab", { name: "Home" }).click();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
     await row(popup, "Home 40").focus();
 
     const letGo = await hold(popup);
 
-    await worker.evaluate(async () => (globalThis as unknown as TChrome).chrome.storage.sync.set({ lists: [{ i: "work", n: "Work" }] }));
+    await seed({ sync: { lists: [{ i: "work", n: "Work" }] } });
     await expect(row(popup, "Work 0")).toBeAttached();
     await expect(row(popup, "Home 40")).toBeFocused();
     await expect(row(popup, "Home 40")).toBeInViewport();
@@ -252,7 +241,22 @@ test.describe("a long list", () => {
     await expect(row(popup, "Home 41")).toBeFocused();
   });
 
-  test("gives the focus back from a to-do's dialog when another list with it opened meanwhile", async ({ popup, worker }) => {
+  test("keeps the to-do whose tag is clicked in view as the rest with that tag fills in", async ({ popup, seed }) => {
+    const positions = generateNKeysBetween("b30", null, COUNT);
+
+    await seed({ sync: Object.fromEntries(positions.map((position, i) => [`t:tagged${String(i).padStart(4, "0")}`, record(`Tagged ${i} #all${i % 20 === 19 ? " #few" : ""}`, position, { l: "work", k: 1 })])) });
+    await popup.getByRole("tab", { name: "Work" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT * 2);
+    await row(popup, "Tagged 19 #all #few").getByRole("button", { name: "Show only #few" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(3);
+
+    await row(popup, "Tagged 59 #all #few").getByRole("button", { name: "Show only #all" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    await settled(popup);
+    await expect(row(popup, "Tagged 59 #all #few")).toBeInViewport();
+  });
+
+  test("gives the focus back from a to-do's dialog when another list with it opened meanwhile", async ({ popup, seed }) => {
     await popup.getByRole("tab", { name: "Home" }).click();
     await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
     await row(popup, "Home 40").focus();
@@ -260,7 +264,7 @@ test.describe("a long list", () => {
     await expect(popup.getByRole("dialog")).toBeVisible();
     await hold(popup);
 
-    await worker.evaluate(async () => (globalThis as unknown as TChrome).chrome.storage.sync.set({ lists: [{ i: "work", n: "Work" }] }));
+    await seed({ sync: { lists: [{ i: "work", n: "Work" }] } });
     await expect(row(popup, "Work 0")).toBeAttached();
     await popup.keyboard.press("Escape");
     await expect(popup.getByRole("dialog")).toHaveCount(0);
@@ -299,7 +303,7 @@ test.describe("a long list", () => {
 
   // In the section it's dragged in, before it moves, or in the one under it.
   for (const [moment, stage, title, count] of [["pressed", {}, /^To do/, "79"], ["pressed", { g: "doing" }, /^In progress/, "21"], ["moved", { g: "doing" }, /^In progress/, "21"]] as const) {
-    test(`keeps a drag going as many to-dos come in from elsewhere, its row ${moment}: ${count}`, async ({ popup, worker }) => {
+    test(`keeps a drag going as many to-dos come in from elsewhere, its row ${moment}: ${count}`, async ({ popup, seed }) => {
       await popup.getByRole("tab", { name: "Work" }).click();
       await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
       await hold(popup);
@@ -310,7 +314,7 @@ test.describe("a long list", () => {
         // Still all there once it moves.
         moved: async () => expect(popup.getByRole("button", { name: title })).toContainText(count),
         [moment]: async () => {
-          await worker.evaluate(async items => (globalThis as unknown as TChrome).chrome.storage.sync.set(items), more);
+          await seed({ sync: more });
           await expect(popup.getByRole("button", { name: title })).toContainText(count);
         },
       });
@@ -403,6 +407,26 @@ test.describe("on a touch screen", () => {
     // Closed, it gives the focus back.
     await popup.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
+    await expect(chip).toBeFocused();
+  });
+
+  test("a chip that was tapped keeps the focus as a mouse comes over its row", async ({ popup }) => {
+    await popup.getByLabel("New to-do").fill("Water the plants tomorrow");
+    await popup.keyboard.press("Enter");
+
+    const line = row(popup, "Water the plants");
+    const chip = line.locator("[data-chip=due]");
+
+    await chip.tap();
+    await expect(popup.getByRole("dialog")).toBeVisible();
+    await popup.keyboard.press("Escape");
+    await expect(popup.getByRole("dialog")).toHaveCount(0);
+    await expect(chip).toBeFocused();
+    await expect(line.locator("[data-tooltip-trigger]")).toHaveCount(0);
+
+    await popup.mouse.move(5, 5);
+    await line.hover();
+    await expect(line.locator("[data-tooltip-trigger]")).not.toHaveCount(0);
     await expect(chip).toBeFocused();
   });
 

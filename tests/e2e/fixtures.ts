@@ -30,7 +30,7 @@ type TFixtures = {
   popup: Page;
   /** Reads a storage area through the extension's service worker. */
   storage: (area: "sync" | "local") => Promise<TStorage>;
-  /** Writes to storage areas before the popup opens. */
+  /** Writes to storage areas, before the popup opens or as if from another device. */
   seed: (data: { sync?: TStorage; local?: TStorage }) => Promise<void>;
 };
 
@@ -313,7 +313,9 @@ export async function dragRow(from: ReturnType<typeof row>, to: ReturnType<typeo
   const page = from.page();
   const { mouse } = page;
 
-  await from.hover();
+  // Not by hovering it, which now and then scrolls the list first: near its edge, the drag library would scroll it back under
+  // the pointer.
+  await from.scrollIntoViewIfNeeded();
 
   const handle = (await from.getByLabel("Drag to reorder").boundingBox())!;
   const target = typeof to === "number" ? null : (await to.boundingBox())!;
@@ -336,8 +338,9 @@ export async function dragRow(from: ReturnType<typeof row>, to: ReturnType<typeo
     }
   }
 
-  // Every 200 ms, that is, and only if the row moved by 10 pixels: once the others have slid aside, it looks again.
-  for (const y of [endY + 12, endY]) {
+  // Every 200 ms, that is, and only if the row moved by 10 pixels: back a little and there again, it looks once more after
+  // the others have slid aside.
+  for (const y of [endY - Math.sign(endY - startY) * 12, endY]) {
     await page.waitForTimeout(250);
     await mouse.move(x, y);
   }

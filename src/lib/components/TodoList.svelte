@@ -134,10 +134,10 @@
 
   // At most this many rows are built at once, enough to fill the popup, and the rest in steps with a breath between
   // them to draw and to take a click: built in one go, a long list held everything up for a second. The ones already
-  // there stay, but for another list's.
+  // there stay, but for another list's (or tag's).
   const STEP_ROWS = 12;
   const BREATH_MS = 16;
-  let built = $state.raw<{ list: string; ids: ReadonlySet<string> }>({ list: "", ids: new Set() });
+  let built = $state.raw<{ scope: string; ids: ReadonlySet<string> }>({ scope: "", ids: new Set() });
   // The row with the focus, or its menu open, or being edited.
   const rowInUse = (): HTMLElement | null => container?.querySelector<HTMLElement>("[data-todo-id]:is(:focus-within, [data-menu-target])") ?? null;
   const open = $derived.by(() => {
@@ -146,19 +146,19 @@
       return unfolded;
     }
 
-    const same = built.list === store.activeFilter;
+    const there = built.scope === store.scope ? built.ids : null;
     const part: Record<TStatus, Array<TItem>> = { todo: [], doing: [], done: [] };
     let left = STEP_ROWS;
 
-    // A row in use that another list has too stays, as does the one a dialog gives the focus back to, and an edit left
+    // A row in use that this one has too stays, as does the one a dialog gives the focus back to, and an edit left
     // open when the popup closed opens again with its row: they come with all those above them, which would push them
     // out of view later.
-    if (!same) {
+    if (there === null) {
       left = Math.max(left, ...[rowInUse()?.dataset.todoId, readTodoDraft("dialog")?.id, readTodoDraft("row")?.id].map(id => 1 + placeOf(id)));
     }
 
     for (const section of order) {
-      part[section] = unfolded[section].filter(({ id }) => (same && built.ids.has(id)) || left-- > 0);
+      part[section] = unfolded[section].filter(({ id }) => there?.has(id) === true || left-- > 0);
     }
 
     return left < 0 ? part : unfolded;
@@ -170,7 +170,7 @@
       return;
     }
 
-    const next = { list: store.activeFilter, ids: new Set(order.flatMap(section => open[section].map(todo => todo.id))) };
+    const next = { scope: store.scope, ids: new Set(order.flatMap(section => open[section].map(todo => todo.id))) };
 
     if (whole) {
       built = next;
@@ -186,26 +186,27 @@
   // Builds what's left at once, for what can't wait for it.
   function finish(): void {
     if (!whole) {
-      built = { list: store.activeFilter, ids: new Set(places.keys()) };
+      built = { scope: store.scope, ids: new Set(places.keys()) };
       flushSync();
     }
   }
 
   // Rows only drag once they're all there: pressing one's handle doesn't wait for that. The ones that come above it
   // push it down, so the list scrolls along, without sliding, to keep it under the pointer.
-  function grab(id: string): void {
-    const top = (): number => rowAt(placeOf(id))?.getBoundingClientRect().top ?? 0;
-    const before = top();
-    const filling = !whole;
+  function grab(handle: HTMLElement): void {
+    if (whole) {
+      grabbed = true;
+
+      return;
+    }
+
+    const { top } = handle.getBoundingClientRect();
 
     grabbed = true;
-
-    if (filling) {
-      still = true;
-      flushSync();
-      still = false;
-      container?.scrollBy({ top: top() - before, behavior: "instant" });
-    }
+    still = true;
+    flushSync();
+    still = false;
+    container?.scrollBy({ top: handle.getBoundingClientRect().top - top, behavior: "instant" });
   }
 
   // Another list (or tag) opens at its top, unless a row in use is further down.
@@ -289,24 +290,18 @@
    * @param id The to-do's ID.
    */
   export function reveal(id: string): void {
-    rowAt(visible.findIndex(item => item.id === id))?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "instant" : "smooth" });
+    rowOf(id)?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "instant" : "smooth" });
   }
 
-  // The row of a to-do on show, built now if it wasn't yet.
-  function rowAt(index: number): HTMLElement | null {
-    const id = visible[index]?.id;
+  // The row of a to-do, built now if it wasn't yet; none if the list doesn't show it.
+  function rowOf(id: string): HTMLElement | null {
+    const find = (): HTMLElement | null => container?.querySelector<HTMLElement>(`[data-todo-id="${CSS.escape(id)}"]`) ?? null;
 
-    if (container === null || id === undefined) {
-      return null;
-    }
-
-    const selector = `[data-todo-id="${CSS.escape(id)}"]`;
-
-    if (container.querySelector(selector) === null) {
+    if (placeOf(id) !== -1 && find() === null) {
       finish();
     }
 
-    return container.querySelector<HTMLElement>(selector);
+    return find();
   }
 
   function focusRow(index: number): void {
@@ -317,11 +312,11 @@
     }
 
     active = Math.max(0, Math.min(index, visible.length - 1));
-    rowAt(active)?.focus();
+    rowOf(visible[active]!.id)?.focus();
   }
 
   function focusTodo(id: string): void {
-    const index = visible.findIndex(item => item.id === id);
+    const index = placeOf(id);
 
     if (index !== -1) {
       focusRow(index);
@@ -431,7 +426,7 @@
   // Back on the same spot after a to-do moved: on it, if it's still there, or else on the one that came after it,
   // wherever the sections put that now.
   function refocus(id: string, index: number, after: string | undefined): void {
-    const following = visible[index]?.id === id || after === undefined ? -1 : visible.findIndex(item => item.id === after);
+    const following = visible[index]?.id === id ? -1 : placeOf(after);
 
     focusRow(following === -1 ? Math.min(index, visible.length - 1) : following);
   }
@@ -814,7 +809,7 @@
       onhidden={hidden => void store.update(todo.id, { hidden })}
       onpinned={pinned => void store.update(todo.id, { pinned })}
       onshowtoday={() => void store.setFilter("today")}
-      ongrab={() => grab(todo.id)}
+      ongrab={grab}
       onmove={manual ? delta => void move(todo, index, delta) : undefined}
       onnavigate={target => navigate(index, target)}
     />
