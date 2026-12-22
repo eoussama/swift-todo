@@ -1,4 +1,4 @@
-import { addLists, addTodos, expect, listedTexts, row, rowAction, test } from "./fixtures";
+import { addLists, addTodos, expect, holdSaves, listedTexts, row, rowAction, test } from "./fixtures";
 
 
 
@@ -381,15 +381,8 @@ test.describe("the open tab", () => {
   });
 
   test("closes its menu when another list opens, like a new one that was still being saved", async ({ popup }) => {
-    // Nothing is saved until the menu is open: a change goes to this device's storage first.
-    await popup.evaluate(() => {
-      const scope = globalThis as unknown as { chrome: { storage: { local: { set: (items: object) => Promise<void> } } }; release: () => void };
-      const { local } = scope.chrome.storage;
-      const set = local.set.bind(local);
-      const released = new Promise<void>(resolve => (scope.release = resolve));
-
-      local.set = async items => released.then(async () => set(items));
-    });
+    // Nothing is saved until the menu is open.
+    const save = await holdSaves(popup);
 
     await popup.getByRole("button", { name: "New list" }).click();
     await popup.keyboard.type("Work");
@@ -397,7 +390,7 @@ test.describe("the open tab", () => {
     await popup.getByRole("tab", { name: "All" }).click();
     await expect(popup.getByRole("menuitem", { name: "Mark all as done" })).toBeVisible();
 
-    await popup.evaluate(() => (globalThis as unknown as { release: () => void }).release());
+    await save();
 
     const work = popup.getByRole("tab", { name: "Work" });
 
@@ -697,6 +690,19 @@ test.describe("moving tabs", () => {
     await popup.keyboard.press("Alt+ArrowLeft");
     await expect.poll(names).toEqual(["All", "Today", "Inbox", "Three", "Two", "One"]);
 
+    // As far as it goes, and back, without losing the focus.
+    for (const order of [["Two", "Three", "One"], ["Two", "One", "Three"]]) {
+      await popup.keyboard.press("Alt+ArrowRight");
+      await expect.poll(names).toEqual(["All", "Today", "Inbox", ...order]);
+      await expect(popup.getByRole("tab", { name: "Three" })).toBeFocused();
+    }
+
+    for (const order of [["Two", "Three", "One"], ["Three", "Two", "One"]]) {
+      await popup.keyboard.press("Alt+ArrowLeft");
+      await expect.poll(names).toEqual(["All", "Today", "Inbox", ...order]);
+      await expect(popup.getByRole("tab", { name: "Three" })).toBeFocused();
+    }
+
     // The views that aren't lists don't move.
     await popup.getByRole("tab", { name: "Three" }).press("Home");
     await popup.keyboard.press("Alt+ArrowRight");
@@ -712,23 +718,20 @@ test.describe("tab tooltips", () => {
     await addTodos(popup, "One", "Two");
 
     // The app's own tooltip, as on its icon buttons.
-    const tooltip = async (name: string): Promise<string> => {
+    const says = async (name: string, left: string): Promise<void> => {
       await popup.mouse.move(0, 300);
       await popup.getByRole("tab", { name }).hover();
 
-      const content = popup.locator("[data-slot=tooltip-content]").filter({ hasText: `${name} ·` });
-
-      await expect(content).toBeVisible();
-
-      return (await content.textContent())!.trim();
+      // The count follows once the change is saved.
+      await expect(popup.locator("[data-slot=tooltip-content]").filter({ hasText: `${name} ·` })).toHaveText(`${name} · ${left}`);
     };
 
-    expect(await tooltip("Inbox")).toBe("Inbox · 2 to-dos left");
+    await says("Inbox", "2 to-dos left");
     await row(popup, "One").getByRole("checkbox").click();
-    expect(await tooltip("Inbox")).toBe("Inbox · 1 to-do left");
+    await says("Inbox", "1 to-do left");
     await row(popup, "Two").getByRole("checkbox").click();
-    expect(await tooltip("Inbox")).toBe("Inbox · All done");
-    expect(await tooltip("Today")).toBe("Today · Nothing here yet");
+    await says("Inbox", "All done");
+    await says("Today", "Nothing here yet");
     await expect(popup.getByRole("tab", { name: "Inbox" })).not.toHaveAttribute("title");
   });
 });

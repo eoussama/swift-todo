@@ -173,6 +173,20 @@
 
   const tabElement = (id: string): HTMLElement | null => strip?.querySelector<HTMLElement>(`#tab-${CSS.escape(id)}`) ?? null;
 
+  // A tab with the focus loses it as it changes places (moved with Alt+arrows, or as its list moves elsewhere), and gets
+  // it back.
+  $effect.pre(() => {
+    void tabs;
+
+    const focused = strip?.querySelector<HTMLElement>("[role=tab]:focus");
+
+    void tick().then(() => {
+      if (document.activeElement === document.body) {
+        focused?.focus({ preventScroll: true });
+      }
+    });
+  });
+
   // A tab moved by `shift` pixels slides there from where it was, rather than jump.
   function settle(element: HTMLElement | null, shift: number): void {
     if (element !== null && shift !== 0 && !still()) {

@@ -300,6 +300,25 @@ export async function choose(scope: Locator, label: string, option: string): Pro
 }
 
 /**
+ * Holds back what the popup saves, which goes to this device's storage first, until let go.
+ *
+ * @param page The popup.
+ * @returns Lets it be saved.
+ */
+export async function holdSaves(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const scope = globalThis as unknown as { chrome: { storage: { local: { set: (items: object) => Promise<void> } } }; save: () => void };
+    const { local } = scope.chrome.storage;
+    const set = local.set.bind(local);
+    const released = new Promise<void>(resolve => (scope.save = resolve));
+
+    local.set = async items => released.then(async () => set(items));
+  });
+
+  return async () => page.evaluate(() => (globalThis as unknown as { save: () => void }).save());
+}
+
+/**
  * Drags a row by its handle, over another one or by some way, and lets go there.
  *
  * @param from The row.

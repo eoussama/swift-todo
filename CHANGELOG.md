@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Switching lists shows the list right away, however long it is, instead of a second later. A long section unfolding, or a search being cleared, no longer holds the popup up either.
 - The open tab's menu closes when another list opens (a new one that was still being saved, say), instead of turning into that list's menu.
 - <kbd>Tab</kbd> goes past the to-dos in one step, instead of stopping at each one's drag handle and losing the focus there.
+- A list's tab moved with <kbd>Alt</kbd> and the arrows keeps the focus, to move it further.
 
 ### Security
 
