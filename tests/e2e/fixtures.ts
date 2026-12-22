@@ -305,10 +305,11 @@ export async function choose(scope: Locator, label: string, option: string): Pro
  * @param from The row.
  * @param to The row it's dragged over.
  * @param options What else happens.
- * @param options.meanwhile Run once it has moved off its place, before it goes on.
+ * @param options.pressed Run once its handle is pressed, before it moves.
+ * @param options.moved Run once it has moved off its place, before it goes on.
  * @returns Once let go.
  */
-export async function dragRow(from: ReturnType<typeof row>, to: ReturnType<typeof row>, { meanwhile }: { meanwhile?: () => Promise<void> } = {}): Promise<void> {
+export async function dragRow(from: ReturnType<typeof row>, to: ReturnType<typeof row>, { pressed, moved }: { pressed?: () => Promise<void>; moved?: () => Promise<void> } = {}): Promise<void> {
   const page = from.page();
   const { mouse } = page;
 
@@ -323,6 +324,7 @@ export async function dragRow(from: ReturnType<typeof row>, to: ReturnType<typeo
   await mouse.move(x, startY);
   await mouse.down();
   await page.waitForTimeout(80);
+  await pressed?.();
 
   // Move in small, spaced steps: the drag library reacts on timers, not on single events.
   for (let step = 1; step <= 16; step++) {
@@ -330,7 +332,7 @@ export async function dragRow(from: ReturnType<typeof row>, to: ReturnType<typeo
     await page.waitForTimeout(50);
 
     if (step === 4) {
-      await meanwhile?.();
+      await moved?.();
     }
   }
 

@@ -157,6 +157,8 @@
   // every row, they kept a long list from showing for a second. Until then its buttons are plain ones, there
   // for a screen reader or a tap. (A tap doesn't count: what it's on would be replaced before its click.)
   let reached = $state(false);
+  // A tap shows those buttons too, though, over the end of the line.
+  let tapped = $state(false);
 
   // The pointer at the row's end, over its menu and handle, where View and Edit then show too.
   const NEAR_END = 64;
@@ -170,7 +172,7 @@
   const LINE_END = 12;
   const actionsRoom = $derived(Math.max(LINE_END, actionsWidth - 12));
 
-  // Not `bind:offsetWidth`: that measures every row as it's built, even one never pointed at.
+  // Not `bind:offsetWidth`: that measures every row as it's built, even one whose buttons never show.
   function measureActions(element: HTMLElement): () => void {
     const observer = new ResizeObserver(() => (actionsWidth = element.offsetWidth));
 
@@ -274,12 +276,18 @@
   // The pointer comes to the row, or moves over it. Both count: a move may go to a plain button just replaced, and
   // never get here.
   function onpoint(event: PointerEvent): void {
-    if (row === null || event.pointerType === "touch") {
+    if (row === null) {
       return;
     }
 
     // A pen that can't hover comes with its press, a tap like any other.
-    reached ||= event.buttons === 0;
+    if (event.pointerType === "touch" || event.buttons !== 0) {
+      tapped = true;
+
+      return;
+    }
+
+    reached = true;
 
     // They show near the row's end; once shown, they stay until the pointer heads back left past
     // the arrow before them (or past them, without one), so it can reach the arrow without a chase.
@@ -826,7 +834,7 @@
   <!-- Actions float over the end of the row on hover or focus, instead of taking room from the text. -->
   <div
     data-row-actions
-    {@attach reached && measureActions}
+    {@attach (reached || tapped) && measureActions}
     class={[
       // Only the buttons take clicks; the fade in front of them lets them through to the text and tags.
       "pointer-events-none absolute top-[8px] right-1 flex items-center gap-px rounded-r-md pl-5 opacity-0 transition-opacity [&>*]:pointer-events-auto",

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { generateNKeysBetween } from "fractional-indexing";
 
-import { dragRow, expect, listedTexts, record, row, test } from "./fixtures";
+import { dragRow, expect, listedTexts, record, row, settled, test } from "./fixtures";
 
 
 
@@ -214,7 +214,9 @@ test.describe("a long list", () => {
     await expect(editor).toHaveValue("Work 50 and more");
     await expect(editor).toBeFocused();
     await expect(editor).toBeInViewport();
-    expect(await next.locator("[data-todo-row]").count()).toBeLessThan(COUNT);
+    // Everything above it is there already, so nothing pushes it away.
+    expect((await listedTexts(next)).slice(0, 3)).toEqual(["Work 0", "Work 2", "Work 3"]);
+    expect(await next.locator("[data-todo-row]").count()).toBe(50);
   });
 
   test("keeps an edit going when its list goes away elsewhere, and All opens instead", async ({ popup, worker }) => {
@@ -227,8 +229,27 @@ test.describe("a long list", () => {
     await expect(popup.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
     await expect(row(popup, "Work 0")).toBeAttached();
     await expect(popup.getByLabel("Edit to-do")).toBeFocused();
+    await expect(popup.getByLabel("Edit to-do")).toBeInViewport();
     await popup.keyboard.type(" more");
     await expect(popup.getByLabel("Edit to-do")).toHaveValue("Home 50 and more");
+  });
+
+  test("keeps the focus on a to-do, in view, when another list with it opens", async ({ popup, worker }) => {
+    await popup.getByRole("tab", { name: "Home" }).click();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+    await row(popup, "Home 40").focus();
+
+    const letGo = await hold(popup);
+
+    await worker.evaluate(async () => (globalThis as unknown as TChrome).chrome.storage.sync.set({ lists: [{ i: "work", n: "Work" }] }));
+    await expect(row(popup, "Work 0")).toBeAttached();
+    await expect(row(popup, "Home 40")).toBeFocused();
+    await expect(row(popup, "Home 40")).toBeInViewport();
+    await letGo();
+    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT * 2);
+    await expect(row(popup, "Home 40")).toBeInViewport();
+    await popup.keyboard.press("ArrowDown");
+    await expect(row(popup, "Home 41")).toBeFocused();
   });
 
   test("leaves a row where it is when its handle is pressed with others still to come above it", async ({ popup }) => {
@@ -248,6 +269,7 @@ test.describe("a long list", () => {
     const line = row(popup, "Work 50");
 
     await line.hover();
+    await settled(popup);
 
     const top = (await line.boundingBox())!.y;
 
@@ -260,23 +282,25 @@ test.describe("a long list", () => {
     await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
   });
 
-  test("keeps a drag going while many to-dos come in from elsewhere", async ({ popup, worker }) => {
-    await popup.getByRole("tab", { name: "Work" }).click();
-    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
-    await hold(popup);
+  for (const moment of ["pressed", "moved"] as const) {
+    test(`keeps a drag going as many to-dos come in from elsewhere, its row ${moment}`, async ({ popup, worker }) => {
+      await popup.getByRole("tab", { name: "Work" }).click();
+      await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT);
+      await hold(popup);
 
-    // Twenty more in progress, in the section under the one dragged in.
-    const more = Object.fromEntries(generateNKeysBetween("b20", null, 20).map((position, i) => [`t:more${String(i).padStart(6, "0")}`, record(`More ${i}`, position, { l: "work", g: "doing" })]));
+      // Twenty more in progress, in the section under the one dragged in.
+      const more = Object.fromEntries(generateNKeysBetween("b20", null, 20).map((position, i) => [`t:more${String(i).padStart(6, "0")}`, record(`More ${i}`, position, { l: "work", g: "doing" })]));
 
-    await dragRow(row(popup, "Work 0"), row(popup, "Work 3"), {
-      meanwhile: async () => {
-        await worker.evaluate(async items => (globalThis as unknown as TChrome).chrome.storage.sync.set(items), more);
-        await expect(popup.getByRole("button", { name: /^In progress/ })).toContainText("21");
-      },
+      await dragRow(row(popup, "Work 0"), row(popup, "Work 3"), {
+        [moment]: async () => {
+          await worker.evaluate(async items => (globalThis as unknown as TChrome).chrome.storage.sync.set(items), more);
+          await expect(popup.getByRole("button", { name: /^In progress/ })).toContainText("21");
+        },
+      });
+      await expect.poll(async () => (await listedTexts(popup)).slice(0, 4)).toEqual(["Work 2", "Work 3", "Work 0", "Work 4"]);
+      await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT + 20);
     });
-    await expect.poll(async () => (await listedTexts(popup)).slice(0, 4)).toEqual(["Work 2", "Work 3", "Work 0", "Work 4"]);
-    await expect(popup.locator("[data-todo-row]")).toHaveCount(COUNT + 20);
-  });
+  }
 
   test("drags a row while the rest still fills in", async ({ popup }) => {
     await popup.getByRole("tab", { name: "Work" }).click();
@@ -363,5 +387,28 @@ test.describe("on a touch screen", () => {
     await popup.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     await expect(chip).toBeFocused();
+  });
+
+  test("a tap makes room on the line for the buttons it shows", async ({ popup }) => {
+    const text = "Pick up the dry cleaning, then call the plumber about the kitchen sink, and book a table";
+
+    await popup.getByLabel("New to-do").fill(`${text} tomorrow`);
+    await popup.keyboard.press("Enter");
+
+    const line = row(popup, text);
+
+    await line.locator("[data-chip=due]").tap();
+    await expect(popup.getByRole("dialog")).toBeVisible();
+    await popup.keyboard.press("Escape");
+    await expect(popup.getByRole("dialog")).toHaveCount(0);
+
+    const more = line.getByRole("button", { name: "More actions" });
+
+    await expect(more).toBeVisible();
+    await expect.poll(async () => {
+      const arrow = (await line.locator("[data-chip=more]").boundingBox())!;
+
+      return arrow.x + arrow.width <= (await more.boundingBox())!.x;
+    }).toBe(true);
   });
 });

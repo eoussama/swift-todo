@@ -10,7 +10,7 @@
   import CircleDashedIcon from "@lucide/svelte/icons/circle-dashed";
   import EraserIcon from "@lucide/svelte/icons/eraser";
   import TrashIcon from "@lucide/svelte/icons/trash";
-  import { flushSync, tick } from "svelte";
+  import { flushSync, tick, untrack } from "svelte";
   import { dragHandleZone } from "svelte-dnd-action";
   import { flip } from "svelte/animate";
   import { SvelteMap } from "svelte/reactivity";
@@ -124,6 +124,7 @@
   // Every row, in order, built yet or not, and each one's place among them.
   const all = $derived(order.flatMap(section => unfolded[section]));
   const places = $derived(new Map(all.map((todo, index) => [todo.id, index])));
+  const placeOf = (id: string | undefined): number => places.get(id ?? "") ?? -1;
   // The rows on show, which the keyboard moves through: none while a section is dragged.
   const visible = $derived(folding ? [] : all);
 
@@ -133,19 +134,26 @@
   const STEP_ROWS = 12;
   const BREATH_MS = 16;
   let built = $state.raw<{ list: string; ids: ReadonlySet<string> }>({ list: "", ids: new Set() });
+  // The row with the focus, or its menu open, or being edited.
+  const rowInUse = (): HTMLElement | null => container?.querySelector<HTMLElement>("[data-todo-id]:is(:focus-within, [data-menu-target])") ?? null;
   const open = $derived.by(() => {
     // The drag library has its section's rows for now, all of them.
     if (dragging !== null) {
       return unfolded;
     }
 
-    // The row being edited stays too, whatever list opens, and one left so when the popup closed comes at once.
-    const edited = readTodoDraft("row")?.id;
+    const same = built.list === store.activeFilter;
     const part: Record<TStatus, Array<TItem>> = { todo: [], doing: [], done: [] };
     let left = STEP_ROWS;
 
+    // A row in use that another list has too stays, and an edit left open when the popup closed opens again with
+    // its row: they come with all those above them, which would push them out of view later.
+    if (!same) {
+      left = Math.max(left, 1 + placeOf(rowInUse()?.dataset.todoId), 1 + placeOf(readTodoDraft("row")?.id));
+    }
+
     for (const section of order) {
-      part[section] = unfolded[section].filter(({ id }) => (built.list === store.activeFilter && built.ids.has(id)) || id === edited || left-- > 0);
+      part[section] = unfolded[section].filter(({ id }) => (same && built.ids.has(id)) || left-- > 0);
     }
 
     return left < 0 ? part : unfolded;
@@ -155,6 +163,10 @@
   const there = $derived(order.flatMap(section => open[section]));
 
   $effect(() => {
+    if (!store.loaded) {
+      return;
+    }
+
     const next = { list: store.activeFilter, ids: new Set(there.map(todo => todo.id)) };
 
     if (whole) {
@@ -179,16 +191,22 @@
   // Rows only drag once they're all there: pressing one's handle doesn't wait for that. (Unless some are still to
   // come above it: they would push it away from the pointer.)
   function grab(id: string): void {
-    if (there[places.get(id) ?? -1]?.id === id) {
+    if (there[placeOf(id)]?.id === id) {
       finish();
     }
   }
 
-  // Another list (or tag) opens at its top.
+  // Another list (or tag) opens at its top, unless a row in use is further down.
   $effect(() => {
     void store.scope;
-    active = 0;
-    container?.scrollTo({ top: 0, behavior: "instant" });
+
+    untrack(() => {
+      const row = rowInUse();
+
+      active = Math.max(0, placeOf(row?.dataset.todoId));
+      container?.scrollTo({ top: 0, behavior: "instant" });
+      row?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    });
   });
 
   // The sections with a title, in order: those that move, once there are two.
@@ -470,7 +488,7 @@
 
     if (to !== -1) {
       await store.move(id, to);
-      active = places.get(id) ?? active;
+      active = Math.max(0, placeOf(id));
     }
   }
 
@@ -732,8 +750,7 @@
         aria-label={label}
         hidden={folding}
         use:dragHandleZone={{
-          // Only once it can be dragged, or each step would set every row up again.
-          items: whole ? open[name] : [],
+          items: open[name],
           type: name,
           flipDurationMs: FLIP_MS,
           zoneTabIndex: -1,
@@ -756,7 +773,7 @@
 
   <!-- A row, open or done; its place counts across both lists, for the keyboard. -->
   {#snippet item(todo: TItem, draggable: boolean)}
-    {@const index = places.get(todo.id) ?? -1}
+    {@const index = placeOf(todo.id)}
     <TodoItem
       {todo}
       {syncAvailable}
