@@ -206,7 +206,15 @@ for (const width of [320, 390, 768]) {
 test("presses its buttons into their shadow, the header's small one like the install section's", async ({ page }) => {
   await page.goto("/");
 
-  for (const button of [page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Install" }), page.locator("#install .button").first()]) {
+  const install = page.locator("#install .button").first();
+
+  for (const button of [page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Install" }), install]) {
+    // Its card rises into place once scrolled to, and the button with it: pressed before that, it's no longer there.
+    if (button === install) {
+      await button.scrollIntoViewIfNeeded();
+      await expect(page.locator("#install .browsers")).toHaveAttribute("data-shown");
+    }
+
     // How far down the button is, and how far its shadow reaches below it.
     const pressed = async () => button.evaluate((element) => {
       const { transform, boxShadow } = getComputedStyle(element);
